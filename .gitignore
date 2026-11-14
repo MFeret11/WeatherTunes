@@ -12,3 +12,6 @@ __pycache__/
 
 # Local tuning set (ordinary days), never published
 local/
+
+# The Home Assistant card's build (tools/hacs_build.py); releases carry it, the repo doesn't
+dist/

@@ -1,0 +1,20 @@
+name: HACS
+
+# Checks the repository the way HACS does (hacs.json, description, topics, a release
+# with the card in it). Runs after each release, weekly, and by hand.
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: plugin

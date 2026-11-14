@@ -10,7 +10,7 @@ import { Player, SAMPLE_RATE } from "./stream.js";
 import { cueTimes } from "./engine.js";
 import { toWav, wavName } from "./wav.js";
 import { weatherIcon, tempColor } from "./icons.js";
-import { coverArt } from "./cover.js";
+import { coverArt, showFlags } from "./cover.js";
 import { pressing } from "./vinyl.js";
 import { CODES, SUITE } from "./mapping.js";
 import { fetchSuite } from "./seasons.js";
@@ -64,7 +64,9 @@ let loadToken = 0;
 const muted = {}; // the player can mute parts; nothing on the page does since the factors went
 // US-style units for US visitors (and the two other countries using °F), metric for everyone else.
 const region = (navigator.language || "").split("-")[1];
-let units = store.get("wt:units") || (["US", "LR", "MM"].includes(region) ? "us" : "metric");
+// A dashboard card says which units its house uses (&units=us|metric, kitchen mode only).
+const askedUnits = KITCHEN ? new URLSearchParams(location.search).get("units") : null;
+let units = (["us", "metric"].includes(askedUnits) && askedUnits) || store.get("wt:units") || (["US", "LR", "MM"].includes(region) ? "us" : "metric");
 
 // ---- Header: the Movie mode switch, same as mferet.com (same saved setting) ----
 
@@ -1019,8 +1021,16 @@ async function geoAlreadyAllowed() {
 
 // ---- Kitchen display ------------------------------------------------------------
 // Each morning tools/kitchen_render.py saves today's forecast and the finished song
-// in cache/ next to this page, so the song plays the moment it's tapped.
+// in cache/ next to this page, so the song plays the moment it's tapped. The Home
+// Assistant card (card/weathertunes-card.js) uses the same layout, but names the place
+// itself and has no morning render unless &data= points at one: the song is then made
+// here, when it's first tapped.
 //   ?kitchen            this layout, for the place in cache/day.json
+//   &lat= &lon= &name=  the place, instead of the one in day.json (&cc= its country)
+//   &city=<name>        or a city to look up (the first match is used)
+//   &units=us|metric    the house's units
+//   &theme=light|dark   light or dark (see the script in index.html; default dark)
+//   &flags=0            no flag sticker on the cover (builds without the flag files)
 //   &widget             the compact version, for a dashboard card: tap anywhere to play
 //   &autoplay           start playing at once, where the browser allows it
 //   &return=<seconds>   when embedded (a Home Assistant dashboard), go back to the
@@ -1030,13 +1040,17 @@ async function geoAlreadyAllowed() {
 //                       always points at the newest copy of the app)
 const kitchenQ = new URLSearchParams(location.search);
 const sameSitePath = (p) => (p && /^\/[\w./%-]*$/.test(p) && !p.startsWith("//") ? p : null);
-const KITCHEN_DATA = (sameSitePath(kitchenQ.get("data")) || "cache").replace(/\/?$/, "/");
+// A place in the address means there's a morning render only if &data= says where.
+const KITCHEN_PLACED = kitchenQ.has("lat") || kitchenQ.has("city");
+const KITCHEN_DATA = sameSitePath(kitchenQ.get("data")) || (KITCHEN_PLACED ? null : "cache");
+const kitchenFile = (name) => `${KITCHEN_DATA.replace(/\/?$/, "/")}${name}`;
 const KITCHEN_ENTRY = sameSitePath(kitchenQ.get("entry")?.split("?")[0]) ? kitchenQ.get("entry") : null;
 
 /** The morning's saved day, or null if there isn't one. Fields: date, place, raw, audio. */
 async function kitchenDay() {
+  if (!KITCHEN_DATA) return null;
   try {
-    const r = await fetch(`${KITCHEN_DATA}day.json`, { cache: "no-store" });
+    const r = await fetch(kitchenFile("day.json"), { cache: "no-store" });
     if (!r.ok) throw new Error(`day.json: ${r.status}`);
     return await r.json();
   } catch (e) {
@@ -1048,7 +1062,7 @@ async function kitchenDay() {
 /** The morning's song, decoded, or null. */
 async function kitchenRecording(day) {
   try {
-    const r = await fetch(`${KITCHEN_DATA}${day.audio}?d=${day.date}`, { cache: "no-store" });
+    const r = await fetch(kitchenFile(`${day.audio}?d=${day.date}`), { cache: "no-store" });
     if (!r.ok) throw new Error(`${day.audio}: ${r.status}`);
     return await new OfflineAudioContext(2, 1, SAMPLE_RATE).decodeAudioData(await r.arrayBuffer());
   } catch (e) {
@@ -1075,11 +1089,42 @@ function kitchenIdle() {
 async function kitchenRefresh() {
   if (playing) return;
   const shown = forecast?.date;
+  const reload = () => (KITCHEN_ENTRY ? location.replace(KITCHEN_ENTRY) : location.reload());
+  if (!KITCHEN_DATA) {
+    // No morning render to wait for: the new day starts at the place's own midnight.
+    if (!forecast) return reload(); // the first try failed (offline?): try again
+    const there = new Date(Date.now() + forecast.utcOffset * 60000).toISOString().slice(0, 10);
+    if (shown !== there) reload();
+    return;
+  }
   const day = await kitchenDay();
   const today = new Date().toLocaleDateString("en-CA");
-  const reload = () => (KITCHEN_ENTRY ? location.replace(KITCHEN_ENTRY) : location.reload());
   if (day?.date && day.date !== shown) reload();
   else if (shown !== today && new Date().getHours() >= 7) reload();
+}
+
+/**
+ * The place named in the address (&lat=&lon=&name=, or &city= looked up), or null.
+ * A looked-up city is remembered, so the lookup happens once per browser.
+ */
+async function kitchenPlace() {
+  const lat = Number(kitchenQ.get("lat")), lon = Number(kitchenQ.get("lon"));
+  const cc = /^[A-Za-z]{2}$/.test(kitchenQ.get("cc") ?? "") ? kitchenQ.get("cc").toUpperCase() : null;
+  const city = (kitchenQ.get("city") || "").trim().slice(0, 80);
+  if (city) {
+    const key = `wt:city:${city.toLowerCase()}`;
+    const hit = store.get(key);
+    if (hit && Number.isFinite(hit.lat) && Number.isFinite(hit.lon)) return hit;
+    const [first] = await searchPlaces(city, { count: 1 });
+    if (!first) throw new Error(`no place called ${city}`);
+    const place = { name: first.name, lat: first.lat, lon: first.lon, cc: first.cc ?? null };
+    store.set(key, place);
+    return place;
+  }
+  if (kitchenQ.has("lat") && kitchenQ.has("lon") && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+    return { name: (kitchenQ.get("name") || "Home").slice(0, 60), lat: roundCoord(lat), lon: roundCoord(lon), cc };
+  }
+  return null;
 }
 
 async function startKitchen() {
@@ -1093,12 +1138,27 @@ async function startKitchen() {
   }
   $("kitchen-back").addEventListener("click", kitchenBack);
   kitchenIdle();
-  const day = await kitchenDay();
-  if (!day || !day.place) {
+  if (q.get("flags") === "0") showFlags(false);
+  setInterval(kitchenRefresh, 10 * 60 * 1000);
+  let asked = null;
+  try {
+    asked = await kitchenPlace();
+  } catch (e) {
+    console.warn(e);
+    $("place-kind").textContent = "";
+    status(q.get("city") ? `Couldn't find a place called ${q.get("city").trim().slice(0, 80)}.` : "Couldn't look the place up. Try again in a minute.", true);
+    return;
+  }
+  let day = await kitchenDay();
+  // A morning render made for somewhere else is no use to the place that was asked for.
+  const samePlace = (a, b) => roundCoord(a.lat) === roundCoord(b.lat) && roundCoord(a.lon) === roundCoord(b.lon);
+  if (asked && day?.place && !samePlace(asked, day.place)) day = null;
+  if (!asked && (!day || !day.place)) {
     $("place-kind").textContent = "";
     status("Today's forecast isn't ready yet.", true);
     return;
   }
+  day ??= { place: asked };
   // A day from an earlier morning (the render failed): fetch and play today's live instead.
   const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
   const fresh = day.date === today && day.raw;
@@ -1107,7 +1167,6 @@ async function startKitchen() {
   await choose({ kind: "home", place: day.place, storage });
   // Straight after choose(), before the player starts an early render of its own.
   if (recording && score && !player.adopt(score, recording)) console.warn("The saved song doesn't match today's; making it here instead.");
-  setInterval(kitchenRefresh, 10 * 60 * 1000);
   if (q.has("autoplay") && score) {
     const ctx = player.wake();
     await new Promise((r) => setTimeout(r, 300));

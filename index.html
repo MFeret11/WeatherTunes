@@ -27,7 +27,10 @@
 			var t;
 			try { t = localStorage.getItem("theme"); } catch (e) {}
 			if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-			if (/[?&]kitchen(&|=|$)/.test(location.search)) t = "dark"; // the kitchen display is always dark
+			if (/[?&]kitchen(&|=|$)/.test(location.search)) { // the kitchen display is dark unless its dashboard card says otherwise
+				var asked = /[?&]theme=(light|dark)(&|$)/.exec(location.search);
+				t = asked ? asked[1] : "dark";
+			}
 			document.documentElement.dataset.theme = t;
 		})();
 	</script>

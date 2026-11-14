@@ -22,6 +22,9 @@ jobs:
             --virtual-time-budget=60000 --dump-dom http://localhost:8090/test/ > result.html
           sed -n '/<pre id="out">/,/<\/pre>/p' result.html
           grep -q '<title>PASS' result.html
+      - name: Build the Home Assistant card
+        # The build stops if any file in it points at one that isn't there.
+        run: python3 tools/hacs_build.py --version 0.0.0-ci --out /tmp/card
 
   secret-scan:
     runs-on: ubuntu-latest

@@ -42,8 +42,12 @@ function rng(text) {
 const FLAGS = new URL("../vendor/flags/", import.meta.url).href;
 
 /** The country's flag as a small sticker in the corner, like a parental advisory label. */
+let flagsOn = true;
+/** Turns the flag sticker off, for builds that leave the flag files out (the Home Assistant card). */
+export function showFlags(on) { flagsOn = !!on; }
+
 function flag(cc) {
-  if (!/^[A-Za-z]{2}$/.test(cc ?? "")) return ""; // out at sea, or no country
+  if (!flagsOn || !/^[A-Za-z]{2}$/.test(cc ?? "")) return ""; // switched off, out at sea, or no country
   const w = 12, h = 9, x = 100 - 6 - w, y = 100 - 6 - h;
   return `<g><rect x="${x - 0.8}" y="${y - 0.8}" width="${w + 1.6}" height="${h + 1.6}" rx=".6" fill="#fff" opacity=".95"/>` +
     `<image href="${FLAGS}${cc.toLowerCase()}.svg" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/></g>`;

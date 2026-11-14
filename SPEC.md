@@ -318,6 +318,46 @@ Mobile: one column, the panel collapses, and the play-along strip becomes a row 
 - **Retire the prototype:** remove `main.py` and `.idea/` from `main` (git history keeps them). Rewrite the README around the web app and leave a line about the Python/pyo origin.
 - Note: `main.py` has a hardcoded NWS gridpoint. It's a coarse 2.5 km cell and has been public for years, so this is low risk, but the rewrite removes it.
 
+### 9.1 Home Assistant card via HACS (planned, 2026-11-12)
+
+Anyone running Home Assistant installs WeatherTunes from HACS, adds a card to a dashboard, and taps it to hear their home's day. It all runs in the browser: no server, no add-on, no API key, nothing new on the HA host.
+
+**Step 0, check it's worth it.** The kitchen widget is quick only because the Pi renders the song at 5 AM (`tools/kitchen_render.py`, headless Chromium). A HACS user has no such job, so the tablet makes the song itself. Time a live render of a calm day and a storm day on the kitchen tablet and on a phone. Under about 15 s with a progress bar is fine. Much longer means the background render below must come first.
+
+**Shape.** A HACS "Dashboard" repository (HACS's name for frontend plugins), shipped from this repo:
+- `weathertunes-card.js`: a small custom element (`custom:weathertunes-card`) that holds an iframe of the app in `?kitchen&widget` mode. The iframe reuses all of today's code and keeps the app's CSS away from HA's. No rewrite as a native Lovelace element.
+- The app files ship next to it and are served from `/hacsfiles/WeatherTunes/`. Inside the iframe, versioned paths (`v/<release>/`), as in the kitchen pipeline, keep tablets from playing stale code. (HA's static files carry long cache headers; that's what hit the tablet on 2026-11-07.)
+- `hacs.json` at the root. Releases are git tags, and a GitHub Action builds the release files, because the Pi has no npm and the repo has no build step.
+- Checked 2026-11-13 (HACS source and docs): HACS installs a card as a **flat list of files**, either a release's attached files or the top level of `dist/`, never folders, and zipped releases are for integrations only. `/hacsfiles/` sends the same month-long cache headers as `/local/`. So `tools/hacs_build.py` copies the app to flat names (`src/score/melody.js` → `wt-score-melody.js`), rewrites every reference between files, and adds `?v=<release>` to each one. No bundler. The release workflow runs it on a `v*` tag and attaches the files; `dist/` is not committed.
+- Left out of the card build for now: the flag sticker (259 files; the card passes `&flags=0`), the sample days, and the web fonts (the site uses Google Fonts; a card in someone's house shouldn't call a third party for lettering, so ship the fonts with the card before release).
+- Many houses reach Home Assistant over plain `http://` on the LAN, where audio worklets are unavailable, so the song is rendered whole before it plays (the existing fallback). That makes the daily cache, the background render and a visible "Composing…" count more important than on the site.
+
+**Location.** The card reads `hass.config.latitude/longitude`, rounds them to 0.1° before they go into the iframe URL (§12), and names the place after the HA location's name. A `city:` option overrides this. Coordinates never go into the repo, the card config or a log; only Open-Meteo sees them, as on the site.
+
+**Changes to the app:**
+1. Kitchen mode without `day.json`: fetch live, render, play. Today it only falls back to that path.
+2. Daily cache: the finished song (16-bit, via `wav.js`) and its forecast go into IndexedDB with the date and the place. A second tap that day, or a reload, plays at once. A new day or place throws the cached song away.
+3. Optional background render (`prerender: true`): when the card loads on a new day, make the song quietly at low priority so the first tap is instant. It renders only and never plays (no autoplay).
+4. Progress on the cover while the song renders ("Composing… 40%").
+5. Use the pre-rendered song when one exists: a `data:` option points at `/local/weathertunes/cache/`, so this house keeps its 5 AM render and everyone else renders in the browser.
+
+**The card:**
+- Options: `city`, `prerender`, `data`, plus a visual editor (`getConfigElement`) so nobody has to write YAML.
+- Sizes for both dashboard layouts (`getCardSize`, `getGridOptions` for sections), starting from the kitchen widget's 3 rows.
+- Follows HA's light/dark theme through CSS variables passed into the iframe.
+
+**Our own dashboard.** Switch `dashboards/components/kitchen/weathertunes.yaml` from the iframe card to `custom:weathertunes-card` with `data:` set, so the house uses the same card everyone else gets.
+
+**Release:**
+1. Validate with the `hacs/action` GitHub Action and HA's frontend lint in CI.
+2. README section: what it does, a screenshot, a "Open in HACS" button (my.home-assistant.io link), privacy (what leaves the browser: rounded coordinates to Open-Meteo, nothing else).
+3. Share it as a custom repository first (HA community forum post).
+4. After a few weeks with no serious issues, apply to the HACS default list (needs a repo description, topics, issues on, a release, the HACS action passing).
+
+**Done when:** a fresh HA install (Docker test container on the Pi, not the live one) adds the repo in HACS, adds the card from the visual editor, and plays today's song on a phone and the kitchen tablet; the kitchen dashboard runs on the card with the 5 AM render; and no coordinates appear in the repo, the release files or the card config.
+
+**Risks:** HA frontend changes can break custom cards (keep the card thin, and the iframe protects the rest); strangers' issues take time (say in the README it's a hobby project, with no promises on response time); slow tablets (Step 0, the daily cache, background render).
+
 ## 10. Testing
 
 **Automated:** `test/index.html` runs in any browser or headless Chromium (the Pi has no Node, and the project has no npm). It covers ten real forecasts picked from Open-Meteo's historical-forecast archive by `tools/fetch_fixtures.py`:
@@ -367,6 +407,7 @@ Assertions:
 | **M3** | Synth panel, "Back to the forecast", play-along keyboard | Every control in §7 works on desktop and phone |
 | **M4** | Forecast chart with playhead, liner notes, share links, mobile layout, accessibility pass | A shared link reproduces the song on another device |
 | **M5** | Portfolio story, homepage card and About mention | Live on mferet.com |
+| **M6** planned | Home Assistant card via HACS (§9.1): render-time check, in-browser song with a daily cache, `custom:weathertunes-card`, kitchen dashboard moved onto it, release | A fresh HA test install adds it from HACS and plays today's song; no coordinates in repo, release or config |
 | Stretch | ~~Download as WAV~~ (done 2026-10-24: a Download button renders the song offline to a WAV), MIDI export (`@tonejs/midi`), "what if" sliders to change the weather, side-by-side cities | — |
 
 M1 is the riskiest part (does it sound good?), so it comes before any UI work.
