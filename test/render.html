@@ -8,6 +8,7 @@
 <body>
 <!-- Dev tool: renders a fixture offline (no speakers needed) and reports levels.
      ?fixture=london-drizzle&seconds=30&solo=melody  (solo is optional; &retro=1 renders in 32-bit mode;
+     &melody=glass or &pad=lush plays the same notes on another voice (ids in src/mapping.js), to compare their loudness;
      &seed=1 makes the noise and reverb repeatable; &full=1 builds every instrument instead of only the ones the song uses, as the Player does) -->
 <pre id="out">rendering…</pre>
 <script src="../vendor/tone-15.1.22.js"></script>
@@ -15,7 +16,7 @@
 import { normalizeForecast } from "../src/weather.js";
 import { compose } from "../src/compose.js";
 import { Engine, LAYERS, songSeconds } from "../src/engine.js";
-import { SOFT_CLIP } from "../src/mapping.js";
+import { SOFT_CLIP, MELODY_VOICES, PAD_VOICES } from "../src/mapping.js";
 
 const q = new URLSearchParams(location.search);
 // &seed=1: seeded Math.random (noise, reverb), so two renders can be compared exactly.
@@ -29,6 +30,10 @@ window.addEventListener("error", (e) => fetch("/__result", { method: "POST", bod
 window.addEventListener("unhandledrejection", (e) => fetch("/__result", { method: "POST", body: "ERROR " + e.reason }));
 for (const name of names) {
   const score = compose(normalizeForecast(await (await fetch(`../samples/${name}.json`)).json()));
+  // Swap in another voice for the same notes: every voice should sit at about the same loudness.
+  const swap = (list, id) => { const v = list.find((x) => x.id === id); if (!v) throw new Error(`no voice "${id}"`); return v; };
+  if (q.get("melody")) score.meta.voices = { ...score.meta.voices, melody: swap(MELODY_VOICES, q.get("melody")) };
+  if (q.get("pad")) score.meta.voices = { ...score.meta.voices, pad: swap(PAD_VOICES, q.get("pad")) };
   const full = songSeconds(score); // the length the Player renders, stretch and fade-out included
   const seconds = Number(q.get("seconds")) || full;
   const t0 = performance.now();
@@ -59,7 +64,7 @@ for (const name of names) {
   }
   const db = (x) => (20 * Math.log10(Math.max(x, 1e-9))).toFixed(1);
   const quiet = windowRms.filter((r) => r < 0.003).length;
-  lines.push(`${name}${solo ? " (solo " + solo + ")" : ""}${q.get("retro") === "1" ? " [32-bit]" : ""}${q.get("full") === "1" ? " [every part]" : ""}: ${seconds.toFixed(0)} s rendered in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  lines.push(`${name}${solo ? " (solo " + solo + ")" : ""}${q.get("melody") ? " melody=" + q.get("melody") : ""}${q.get("pad") ? " pad=" + q.get("pad") : ""}${q.get("retro") === "1" ? " [32-bit]" : ""}${q.get("full") === "1" ? " [every part]" : ""}: ${seconds.toFixed(0)} s rendered in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   lines.push(`   peak ${db(peak)} dBFS, rms ${db(Math.sqrt(sum / n))} dBFS, clipped samples ${clipped}, soft-clipped ${(1000 * shaped / Math.max(n, 1)).toFixed(2)}‰, NaN ${nan}, near-silent seconds ${quiet}`);
   lines.push(`   loudness per second (dB): ${windowRms.map((r) => db(r)).join(" ")}`);
 }
