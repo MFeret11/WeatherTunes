@@ -35,7 +35,13 @@ async function until(cond, ms = 10000) {
 const text = (d, id) => d.getElementById(id).textContent;
 // Playback: the player has started sending audio out (not just getting ready).
 const sounding = (w) => w.wtPlayer.playing && w.wtPlayer.t0 != null;
-const bpmOf = (d) => Number((d.body.textContent.match(/(\d+) BPM/) || [])[1]);
+// The tempo is printed only on the back of the sleeve, which is filled in when the cover is opened.
+const bpmOf = (d) => {
+  d.getElementById("cover").click();
+  const bpm = Number((d.querySelector(".sleeve-back").textContent.match(/(\d+) BPM/) || [])[1]);
+  d.getElementById("sleeve-close").click();
+  return bpm;
+};
 
 try {
   localStorage.clear();
@@ -102,17 +108,19 @@ try {
   sel.value = "oslo-snow";
   sel.dispatchEvent(new Event("change"));
   await until(() => text(d, "place-name") === "Oslo, Norway");
-  // Oslo's gale-force mean wind hits the tempo ceiling (TEMPO.max).
-  check(text(d, "place-kind") === "Sample day" && bpmOf(d) === 156, `sample day loads: ${text(d, "place-kind")} at ${bpmOf(d)} BPM`);
+  // The exact tempo is the composer tests' job (test/compose.test.js); here a sample only has to load with one.
+  const sampleBpm = bpmOf(d);
+  check(text(d, "place-kind") === "Sample day" && sampleBpm > 0, `sample day loads: ${text(d, "place-kind")} at ${sampleBpm} BPM`);
   if (!w.wtPlayer.playing) d.getElementById("play").click();
   await wait(300);
   d.getElementById("play").click();
   await wait(300);
   check(text(d, "play") === "Play" && !w.wtPlayer.playing, "Stop stops");
   d.getElementById("play").click();
-  await until(() => sounding(w), 30000);
-  // ~20 s of song; slow machines render slower than real time and wait longer first, so allow plenty.
-  const ended = await until(() => text(d, "play") === "Play" && !w.wtPlayer.playing, 120000);
+  await until(() => sounding(w), 180000);
+  // ~20 s of song; slow machines render slower than real time and wait longer first, so allow plenty
+  // (a Raspberry Pi 4 takes about 100 s before the first sound).
+  const ended = await until(() => text(d, "play") === "Play" && !w.wtPlayer.playing, 240000);
   check(ended, `plays once, then stops by itself (button: ${text(d, "play")})`);
 
   // 6. The last searched city comes back on the next visit.

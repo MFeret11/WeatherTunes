@@ -30,6 +30,8 @@ The tests run in the browser, so there's nothing to install:
 
 CI runs `test/index.html` in headless Chrome on every push, along with a [gitleaks](https://github.com/gitleaks/gitleaks) secret scan.
 
+The two pages that wait on the audio clock have a runner that serves the repo, opens the page in real time and prints what it reports: `tools/run_page.py "test/render.html?fixture=london-drizzle"` or `tools/run_page.py test/smoke.html` (exit code 1 if any check fails).
+
 Headless: `tools/headless.sh --virtual-time-budget=20000 --dump-dom http://localhost:8090/test/` (wraps `chromium --headless=new` and deletes its temp files afterwards, even if the run is killed)
 
 ## How it's built

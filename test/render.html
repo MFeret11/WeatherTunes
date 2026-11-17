@@ -14,7 +14,7 @@
 <script type="module">
 import { normalizeForecast } from "../src/weather.js";
 import { compose } from "../src/compose.js";
-import { Engine, LAYERS } from "../src/engine.js";
+import { Engine, LAYERS, songSeconds } from "../src/engine.js";
 import { SOFT_CLIP } from "../src/mapping.js";
 
 const q = new URLSearchParams(location.search);
@@ -29,7 +29,7 @@ window.addEventListener("error", (e) => fetch("/__result", { method: "POST", bod
 window.addEventListener("unhandledrejection", (e) => fetch("/__result", { method: "POST", body: "ERROR " + e.reason }));
 for (const name of names) {
   const score = compose(normalizeForecast(await (await fetch(`../samples/${name}.json`)).json()));
-  const full = ((score.meta.bars + 1) * 4 * 60) / score.meta.bpm;
+  const full = songSeconds(score); // the length the Player renders, stretch and fade-out included
   const seconds = Number(q.get("seconds")) || full;
   const t0 = performance.now();
   const buffer = await Tone.Offline(async () => {
