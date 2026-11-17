@@ -210,13 +210,13 @@ export const MELODY = {
   // cloud, each hour turns the melody down, reaching overcastDb at 100% cloud,
   // while the pad, bass and atmosphere stay as they are. (This is a level
   // change after the melody's compressor, so the compressor can't undo it.)
-  overcastFrom: 50, overcastDb: -6,
+  overcastFrom: 50, overcastDb: -4,
   // The melody is the daylight: it plays at nightDb between sunset and sunrise and
   // fades over fadeHours centred on each (on a day with both). Cloud and night
   // together never take it below floorDb. Night is only colour: rough weather you'd
   // notice (rain, gusts, thunder; DYNAMICS energy) lifts the night dimming, from none
   // at stormLift[0] to all of it at stormLift[1]. An ordinary breezy night stays dim.
-  nightDb: -10, fadeHours: 3, floorDb: -12, stormLift: [0.35, 0.8],
+  nightDb: -8, fadeHours: 3, floorDb: -10, stormLift: [0.35, 0.8],
 };
 
 // Notes per hour from wind gusts (km/h): first row whose maxGust exceeds the gust.
@@ -697,6 +697,11 @@ export const CHIMES = { low: 72, high: 100 };
 //   tone    lowpass cutoff (Hz) on this instrument alone
 //   vibrato [rate Hz, depth 0–1]   (melody)   tremolo [rate Hz, depth 0–1] (pad)
 //   glide   true if the melody may slide between notes (see GLIDE)
+// Trims checked 2026-11-16 by playing the same notes on every voice (test/render.html
+// &melody=<id> and &pad=<id>, solo): the pads sat within 2 dB of each other except lush
+// strings (2 dB low, raised 1.5), and the reedy pipe was the loudest lead by 2 dB (lowered 2).
+// Held leads (pipe, flute) still measure louder on average than struck ones (bells, marimba,
+// pluck), whose level is in their attacks; that part is left to the ear.
 
 // Melody: the day's mean feels-like temperature. First row whose maxTemp (°C) is above it.
 // Most ordinary days feel 7–18 °C, so that range is split between keys and pluck.
@@ -744,7 +749,7 @@ export const MELODY_VOICES = [
     },
   },
   {
-    id: "reed", label: "reedy pipe", maxTemp: Infinity, synth: "Synth", gain: -7, tone: 2400, glide: true, vibrato: [5.5, 0.12],
+    id: "reed", label: "reedy pipe", maxTemp: Infinity, synth: "Synth", gain: -9, tone: 2400, glide: true, vibrato: [5.5, 0.12],
     options: {
       oscillator: { type: "pulse", width: 0.3 },
       envelope: { attack: 0.05, decay: 0.3, sustain: 0.7, release: 0.4 },
@@ -800,7 +805,7 @@ export const PAD_VOICES = [
     options: { oscillator: { type: "fattriangle", count: 2, spread: 8 }, envelope: { attack: 2, decay: 0.5, sustain: 0.8, release: 3 } },
   },
   {
-    id: "lush", label: "lush strings", when: { minRh: 60 }, gain: -1, tone: 1800, tremolo: [0, 0],
+    id: "lush", label: "lush strings", when: { minRh: 60 }, gain: 0.5, tone: 1800, tremolo: [0, 0],
     options: { oscillator: { type: "fatsawtooth", count: 5, spread: 35 }, envelope: { attack: 1.5, decay: 0.5, sustain: 0.85, release: 3 } },
   },
   {
@@ -846,7 +851,11 @@ export const RETRO32 = {
 // Balanced 2026-10-24 on ordinary days (paris-apr, madrid-jul, berlin-oct-wet):
 // in daytime the pad sits about 5 dB under the melody, drums about 6 dB, effects
 // about 10 dB, so the weather's other sounds come through.
-export const MIX = { melody: -4, bass: -20, pad: -11, drums: -6, rain: 6, atmosphere: -5, fx: -3 };
+// 2026-11-16: on calm, clear days the lead stood 8-9 dB over a thin backing at midday
+// (kyoto-spring, solos in test/render.html), so its daylight ceiling came down 2 dB.
+// MELODY's overcastDb, nightDb and floorDb each gave back the same 2 dB, so a fully
+// overcast hour and the night play exactly as loud as before.
+export const MIX = { melody: -6, bass: -20, pad: -11, drums: -6, rain: 6, atmosphere: -5, fx: -3 };
 
 // Storm drums (dB): they sit on the bass's note, so they're trimmed to leave it room.
 export const STORM_DRUMS_DB = -3;
