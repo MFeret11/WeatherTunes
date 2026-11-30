@@ -24,7 +24,7 @@ jobs:
           grep -q '<title>PASS' result.html
       - name: Build the Home Assistant card
         # The build stops if any file in it points at one that isn't there.
-        run: python3 tools/hacs_build.py --version 0.0.0-ci --out /tmp/card
+        run: python3 tools/build_card.py --version 0.0.0-ci --out /tmp/card
 
   secret-scan:
     runs-on: ubuntu-latest

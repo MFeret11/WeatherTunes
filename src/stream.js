@@ -660,7 +660,7 @@ export class Player {
     if (!this.isWaiting || !st) return null;
     const secs = st.render.waitFor(st.stalled ? st.scheduled : 0, st.stalled ? RESUME_LEAD : LEAD);
     const waited = (performance.now() - this.waitSince) / 1000;
-    return { seconds: secs, fraction: secs == null ? null : Math.min(1, waited / Math.max(0.001, waited + secs)) };
+    return { seconds: secs, waited, fraction: secs == null ? null : Math.min(1, waited / Math.max(0.001, waited + secs)) };
   }
 
   waiting(on) {

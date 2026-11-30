@@ -1,6 +1,7 @@
 name: HACS
 
-# Checks the repository the way HACS does (hacs.json, description, topics, a release
+# Checks the repository against the Marketplace catalog's rules (the catalog and this
+# action keep the HACS name): hacs.json, description, topics, a release
 # with the card in it). Runs after each release, weekly, and by hand.
 on:
   release:

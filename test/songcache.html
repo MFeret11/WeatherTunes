@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>WeatherTunes kept songs</title></head>
+<body>
+<!-- Dev tool: checks that songs are kept in IndexedDB, which needs a real clock:
+     tools/run_page.py test/songcache.html -->
+<pre id="out">running…</pre>
+<script type="module">
+import { test, assert, equal, run } from "./harness.js";
+import { songKey, loadSong, saveSong } from "../src/songcache.js";
+
+const NOON = Date.UTC(2026, 10, 29, 12);
+const HOUR = 3600000;
+const song = (more) => ({ version: "1.0.0", retro: true, date: "2026-11-29", utcOffset: 0, raw: {}, wav: new ArrayBuffer(8), ...more });
+
+test("kept songs come back, one per place, and old ones are cleared out", async () => {
+  const a = songKey({ lat: 1, lon: 2, name: "test A" }), b = songKey({ lat: 3, lon: 4, name: "test B" });
+  assert(await saveSong(a, song({ date: "A" }), NOON), "saved A");
+  assert(await saveSong(b, song({ date: "B" }), NOON + HOUR), "saved B");
+  equal((await loadSong(a)).date, "A");
+  equal((await loadSong(b)).wav.byteLength, 8);
+  await saveSong(b, song({ date: "B2" }), NOON + 37 * HOUR - 1000 + HOUR);
+  equal(await loadSong(a), null, "A is too old");
+  equal((await loadSong(b)).date, "B2");
+});
+
+await run();
+fetch("/__result", { method: "POST", body: document.getElementById("out").textContent }).catch(() => {});
+</script>
+</body>
+</html>

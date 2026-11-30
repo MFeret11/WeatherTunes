@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Builds the Home Assistant card's release files (see SPEC.md §9.1).
 
-HACS installs a dashboard card as a flat list of files: a release's attached files,
-with no folders. It then serves them from /hacsfiles/WeatherTunes/ with headers that
-let a browser keep them for a month. This script copies the card and the app into
+Home Assistant's Marketplace (called HACS before 2026.11) installs a dashboard card as
+a flat list of files: a release's attached files, with no folders. It serves them from
+/local/community/WeatherTunes/ with headers that let a browser keep them for a month.
+It adds a ?v= of its own to the card file only, not to the files the card loads. This script copies the card and the app into
 one flat folder that suits both facts:
 
   - every file gets a flat name (src/score/melody.js -> wt-score-melody.js), and every
@@ -15,10 +16,13 @@ No bundler and no npm: the app has no build step, and this keeps it that way. It
 only rewrites the three kinds of reference the code uses (import/export ... from,
 import(), and new URL(..., import.meta.url)), and stops if it meets one it can't place.
 
-Left out of the card build: the sample days and the flag files (the card runs with
-&flags=0), and the web fonts (see FONTS below).
+The site's Google Fonts link becomes the copies in vendor/fonts/ (tools/fetch_fonts.py),
+because a card in someone's house shouldn't call a third party for lettering.
 
-Usage: tools/hacs_build.py --version 1.2.3 [--out dist]
+Left out of the card build: the sample days and the flag files (the card runs with
+&flags=0).
+
+Usage: tools/build_card.py --version 1.2.3 [--out dist]
 """
 import argparse
 import posixpath
@@ -29,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CARD = "weathertunes-card.js"
+FONTS = "vendor/fonts"
 
 # Files outside src/ that the app needs, and their flat names.
 EXTRA = {
@@ -54,6 +59,8 @@ def flat_names():
     for path in sorted((ROOT / "src").rglob("*.js")):
         rel = path.relative_to(ROOT).as_posix()
         names[rel] = "wt-" + rel[len("src/"):].replace("/", "-")
+    for path in sorted((ROOT / FONTS).iterdir()):  # fonts.css, the fonts and their licenses
+        names[f"{FONTS}/{path.name}"] = "wt-" + path.name if path.name == "fonts.css" else "wt-font-" + path.name
     if len(set(names.values())) != len(names):
         raise SystemExit("two files would get the same flat name")
     return names
@@ -78,15 +85,22 @@ def rewrite_js(text, rel, names, version):
     return text
 
 
+def rewrite_fonts(text, names, version):
+    """fonts.css: point each url("x.woff2") at its flat, versioned name."""
+    return re.sub(r'url\("([^"]+)"\)', lambda m: f'url("{names[f"{FONTS}/{m.group(1)}"]}?v={version}")', text)
+
+
 def rewrite_html(text, names, version):
     """The app's page: local files by their flat names, and nothing fetched from other sites' CDNs."""
     # The site's own trimmings mean nothing inside a dashboard card.
     text = re.sub(r"[ \t]*<meta (?:property|name)=\"(?:og:|twitter:|description)[^>]*>\n", "", text)
     text = re.sub(r"[ \t]*<link rel=\"(?:icon|apple-touch-icon)\"[^>]*>\n", "", text)
-    # FONTS: the site loads its lettering from Google Fonts. A card in someone's house
-    # shouldn't call a third party for that, so the card build goes without until the
-    # fonts are shipped alongside it.
-    text = re.sub(r"[ \t]*<link rel=\"(?:preconnect|stylesheet)\" href=\"https://fonts\.[^>]*>\n", "", text)
+    # The card's own fonts in place of Google's.
+    text = re.sub(r"[ \t]*<link rel=\"preconnect\" href=\"https://fonts\.[^>]*>\n", "", text)
+    fonts = f'<link rel="stylesheet" href="{names[f"{FONTS}/fonts.css"]}?v={version}">'
+    text, swapped = re.subn(r"<link rel=\"stylesheet\" href=\"https://fonts\.[^>]*>", fonts, text)
+    if swapped != 1 or "fonts.g" in text:
+        raise SystemExit("index.html: expected one Google Fonts link to replace")
 
     def attr(m):
         target = m.group(3)
@@ -115,6 +129,8 @@ def build(version, out):
             (out / flat).write_text(rewrite_js(src.read_text(), rel, names, version))
         elif rel == "index.html":
             (out / flat).write_text(rewrite_html(src.read_text(), names, version))
+        elif rel == f"{FONTS}/fonts.css":
+            (out / flat).write_text(rewrite_fonts(src.read_text(), names, version))
         else:
             shutil.copyfile(src, out / flat)
     card = (ROOT / "card" / CARD).read_text()
@@ -124,7 +140,7 @@ def build(version, out):
     files = sorted(p.name for p in out.iterdir())
     # Every versioned reference in the built files must be to a file that's there.
     for name in files:
-        if name.endswith((".js", ".html")) and name != names["vendor/tone-15.1.22.js"]:
+        if name.endswith((".js", ".html", ".css")) and name != names["vendor/tone-15.1.22.js"]:
             for ref in re.findall(r"""["'](?:\./)?([\w.-]+)\?v=""" + re.escape(version) + r"""["']""", (out / name).read_text()):
                 if ref not in files:
                     raise SystemExit(f"{name}: points at {ref}, which wasn't built")

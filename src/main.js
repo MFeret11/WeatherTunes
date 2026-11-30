@@ -9,6 +9,7 @@ import { describe } from "./describe.js";
 import { Player, SAMPLE_RATE } from "./stream.js";
 import { cueTimes } from "./engine.js";
 import { toWav, wavName } from "./wav.js";
+import { dateAt, songKey, usable, loadSong, saveSong } from "./songcache.js";
 import { weatherIcon, tempColor } from "./icons.js";
 import { coverArt, showFlags } from "./cover.js";
 import { pressing } from "./vinyl.js";
@@ -760,6 +761,7 @@ function play() {
     const rest = suite.movements.slice(suite.index + 1).map((x) => x.score);
     player.play(score, { retro, muted, queue: rest, track: suite.index });
   } else player.play(score, { retro, muted });
+  keepKitchenSong();
 }
 
 function stop() {
@@ -787,15 +789,28 @@ function waitLabel() {
   shownSecs = shownSecs == null || est < shownSecs || est > shownSecs + 3 ? est : shownSecs;
   return shownSecs >= 2 ? `${word} ${shownSecs} s` : word;
 }
+/**
+ * The widget has no Play button to count down on, so it says this over its chart. Over
+ * plain http the song arrives all at once, so there's no estimate: it counts up instead.
+ * Call after waitLabel(), which works out shownSecs.
+ */
+function composingLabel() {
+  const word = player.t0 != null ? "Buffering…" : "Composing…";
+  if (shownSecs != null) return shownSecs >= 2 ? `${word} ${shownSecs} s left` : word;
+  const waited = Math.floor(player.waitInfo()?.waited ?? 0);
+  return !window.isSecureContext && waited >= 3 ? `${word} ${waited} s so far` : word;
+}
 function showWait(on) {
   playBtn.classList.toggle("preparing", on);
   clearInterval(waitTimer);
+  $("composing").hidden = !on;
   if (!on) { playBtn.style.removeProperty("--prep"); shownSecs = null; return; }
   const tick = () => {
     const info = player.waitInfo();
     if (info?.fraction != null) playBtn.style.setProperty("--prep", info.fraction.toFixed(3));
     else playBtn.style.removeProperty("--prep");
     playBtn.querySelector("span").textContent = waitLabel();
+    $("composing").textContent = composingLabel();
   };
   tick();
   waitTimer = setInterval(tick, 250);
@@ -1024,7 +1039,7 @@ async function geoAlreadyAllowed() {
 // in cache/ next to this page, so the song plays the moment it's tapped. The Home
 // Assistant card (card/weathertunes-card.js) uses the same layout, but names the place
 // itself and has no morning render unless &data= points at one: the song is then made
-// here, when it's first tapped.
+// here when it's first tapped, then kept for the rest of the day (songcache.js).
 //   ?kitchen            this layout, for the place in cache/day.json
 //   &lat= &lon= &name=  the place, instead of the one in day.json (&cc= its country)
 //   &city=<name>        or a city to look up (the first match is used)
@@ -1064,11 +1079,49 @@ async function kitchenRecording(day) {
   try {
     const r = await fetch(kitchenFile(`${day.audio}?d=${day.date}`), { cache: "no-store" });
     if (!r.ok) throw new Error(`${day.audio}: ${r.status}`);
-    return await new OfflineAudioContext(2, 1, SAMPLE_RATE).decodeAudioData(await r.arrayBuffer());
+    return await decodeSong(await r.arrayBuffer());
   } catch (e) {
     console.warn(e);
     return null;
   }
+}
+
+const decodeSong = (bytes) => new OfflineAudioContext(2, 1, SAMPLE_RATE).decodeAudioData(bytes);
+
+/** A stand-in for fetchForecast's storage that always has this forecast. */
+const savedForecast = (raw) => ({ getItem: () => JSON.stringify({ savedAt: Date.now(), raw }), setItem() {} });
+
+// The release this file belongs to (tools/build_card.py puts ?v= on every file). Songs are
+// only kept in a released card, so while working on the code a change is always heard.
+const RELEASE = new URL(import.meta.url).searchParams.get("v");
+let toKeep = null; // { key, storage, saving }: the song to keep once it's made, if there is one
+
+/** sessionStorage for fetchForecast, which also remembers the forecast that went through it. */
+function watchedStorage() {
+  const note = (text) => {
+    try { seen.raw = JSON.parse(text)?.raw ?? null; } catch { seen.raw = null; }
+    return text;
+  };
+  const seen = {
+    raw: null,
+    getItem(k) { return note(sessionStorage.getItem(k)); },
+    setItem(k, text) { note(text); sessionStorage.setItem(k, text); },
+  };
+  return seen;
+}
+
+/** Once the song being played has been made, keep it for the rest of the day. */
+async function keepKitchenSong() {
+  const keep = toKeep;
+  if (!keep || keep.saving || !keep.storage.raw) return;
+  keep.saving = true;
+  const mode = retro, { date, utcOffset } = forecast;
+  const render = player.render(score, mode, muted); // the one play() just started
+  await render.promise;
+  if (!render.error) {
+    const wav = await toWav(render.audio()).arrayBuffer();
+    await saveSong(keep.key, { version: RELEASE, retro: mode, date, utcOffset, raw: keep.storage.raw, wav });
+  } else keep.saving = false; // try again on the next tap
 }
 
 const embedded = (() => { try { return window.parent !== window && !!window.parent.history; } catch { return false; } })();
@@ -1093,8 +1146,7 @@ async function kitchenRefresh() {
   if (!KITCHEN_DATA) {
     // No morning render to wait for: the new day starts at the place's own midnight.
     if (!forecast) return reload(); // the first try failed (offline?): try again
-    const there = new Date(Date.now() + forecast.utcOffset * 60000).toISOString().slice(0, 10);
-    if (shown !== there) reload();
+    if (shown !== dateAt(forecast.utcOffset)) reload();
     return;
   }
   const day = await kitchenDay();
@@ -1162,8 +1214,16 @@ async function startKitchen() {
   // A day from an earlier morning (the render failed): fetch and play today's live instead.
   const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
   const fresh = day.date === today && day.raw;
-  const storage = fresh ? { getItem: () => JSON.stringify({ savedAt: Date.now(), raw: day.raw }), setItem() {} } : undefined;
-  const recording = fresh && day.audio ? await kitchenRecording(day) : null;
+  let storage = fresh ? savedForecast(day.raw) : undefined;
+  let recording = fresh && day.audio ? await kitchenRecording(day) : null;
+  // No morning render: play the song this browser made earlier today, or keep the one it makes.
+  if (asked && !fresh && RELEASE) {
+    const key = songKey(asked);
+    const song = await loadSong(key);
+    if (usable(song, { version: RELEASE, retro })) recording = await decodeSong(song.wav).catch(() => null);
+    if (recording) storage = savedForecast(song.raw);
+    else toKeep = { key, storage: (storage = watchedStorage()), saving: false };
+  }
   await choose({ kind: "home", place: day.place, storage });
   // Straight after choose(), before the player starts an early render of its own.
   if (recording && score && !player.adopt(score, recording)) console.warn("The saved song doesn't match today's; making it here instead.");

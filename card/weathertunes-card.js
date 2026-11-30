@@ -12,8 +12,8 @@
 // Privacy: the home's coordinates are rounded to 0.1° (about 10 km) before they
 // leave this file, and go only to the weather service (Open-Meteo), as on the site.
 
-const VERSION = "__VERSION__"; // stamped by tools/hacs_build.py
-const HERE = new URL(".", import.meta.url).href; // /hacsfiles/WeatherTunes/
+const VERSION = "__VERSION__"; // stamped by tools/build_card.py
+const HERE = new URL(".", import.meta.url).href; // /local/community/WeatherTunes/
 const APP = "wt-app.html";
 const ROW_PX = 56; // a sections-view row; three of them fit the cover and the chart
 const round1 = (x) => (Math.round(Number(x) * 10) / 10).toFixed(1);

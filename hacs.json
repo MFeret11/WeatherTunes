@@ -1,4 +1,5 @@
 {
   "name": "WeatherTunes",
-  "filename": "weathertunes-card.js"
+  "filename": "weathertunes-card.js",
+  "homeassistant": "2026.11.0"
 }

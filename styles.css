@@ -972,6 +972,13 @@ button.cover:hover::after, button.cover:focus-visible::after { opacity: 1; trans
 .wh-pop { font-size: 0.64rem; font-weight: 700; color: var(--rain); transform: translate(var(--tx), calc(-100% - 2px)); }
 .wh-dry { position: absolute; left: 0; bottom: 0; font-size: 0.62rem; color: var(--muted); }
 .wh-now { position: absolute; top: 0; bottom: var(--wa); width: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.55); transform: translateX(-50%); pointer-events: none; }
+/* While a song is being made: how long it'll be, over the chart (showWait in src/main.js). */
+.composing { display: none; }
+.widget .composing:not([hidden]) {
+  display: block; position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.72); color: #fff;
+  font-size: 0.8rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
 .widget .finder { display: none; }
 /* A problem (no forecast yet, no connection) shows over the card. */
 .widget .finder:has(#status:not(:empty)) { display: block; position: absolute; left: 12px; right: 12px; bottom: 8px; padding: 0; }
