@@ -327,7 +327,7 @@ Anyone running Home Assistant installs WeatherTunes from the Marketplace, adds a
 **Step 0, check it's worth it.** The kitchen widget is quick only because the Pi renders the song at 5 AM (`tools/kitchen_render.py`, headless Chromium). Someone else's house has no such job, so the tablet makes the song itself. Time a live render of a calm day and a storm day on the kitchen tablet and on a phone. Under about 15 s with a progress bar is fine. Much longer means the background render below must come first.
 
 **Shape.** A Marketplace dashboard repository (category `plugin` in `hacs/action` and `hacs/default`), shipped from this repo:
-- `weathertunes-card.js`: a small custom element (`custom:weathertunes-card`) that holds an iframe of the app in `?kitchen&widget` mode. The iframe reuses all of today's code and keeps the app's CSS away from HA's. No rewrite as a native Lovelace element.
+- `weathertunes-card.js`: a small custom element (`custom:weathertunes-card`) that holds an iframe of the app, in `?kitchen&card` mode (the `full` layout, the default) or `?kitchen&widget` mode (`compact`). The iframe reuses all of today's code and keeps the app's CSS away from HA's. No rewrite as a native Lovelace element.
 - The app files ship next to it and are served from `/local/community/WeatherTunes/`. Inside the iframe, a `?v=<release>` on every file keeps tablets from playing stale code. (HA's static files carry long cache headers; that's what hit the tablet on 2026-11-07.)
 - `hacs.json` at the root. Releases are git tags, and a GitHub Action builds the release files, because the Pi has no npm and the repo has no build step.
 - Checked 2026-11-29 (Marketplace source in Home Assistant 2026.11.1): it installs a card as a **flat list of files**, here all of a release's attached files (up to 100 MB in total), under the `filename` that `hacs.json` gives; zipped releases are for integrations only. Files under `/local/` carry month-long cache headers, and the Marketplace adds its own `?v=` to the card file only. So `tools/build_card.py` copies the app to flat names (`src/score/melody.js` → `wt-score-melody.js`), rewrites every reference between files, and adds `?v=<release>` to each one. No bundler. The release workflow runs it on a `v*` tag and attaches the files; `dist/` is not committed.
@@ -344,11 +344,13 @@ Anyone running Home Assistant installs WeatherTunes from the Marketplace, adds a
 5. Use the pre-rendered song when one exists: a `data:` option points at `/local/weathertunes/cache/`, so this house keeps its 5 AM render and everyone else renders in the browser.
 
 **The card:**
-- Options: `city`, `prerender`, `data`, plus a visual editor (`getConfigElement`) so nobody has to write YAML.
-- Sizes for both dashboard layouts (`getCardSize`, `getGridOptions` for sections), starting from the kitchen widget's 3 rows.
+- Options: `layout`, `city`, `prerender` (if it's built), `data`, plus a visual editor (`getConfigForm`) so nobody has to write YAML.
+- Sizes for both dashboard layouts (`getCardSize`, `getGridOptions` for sections), 8 rows for `full` (at least 7) and 3 for `compact`.
+- `full` is the site's player: the record, the place, Play and the hour-by-hour chart, which fills the height that's left. The weather in words joins in on a wide card. Place search, Download, 32-bit and the season suite stay on the site.
+- In `full`, tapping the cover opens the liner notes over the whole dashboard. The iframe's box is a popover, so it can cover the page without being moved, which would reload it and stop the song. (Done 2026-11-29.)
 - Follows HA's light/dark theme through CSS variables passed into the iframe.
 
-**Our own dashboard.** Switch `dashboards/components/kitchen/weathertunes.yaml` from the iframe card to `custom:weathertunes-card` with `data:` set, so the house uses the same card everyone else gets.
+**Our own dashboard.** Switch `dashboards/components/kitchen/weathertunes.yaml` from the iframe card to `custom:weathertunes-card` with `layout: compact` and `data:` set, so the house uses the same card everyone else gets.
 
 **Release:**
 1. Validate with the `hacs/action` GitHub Action and HA's frontend lint in CI.

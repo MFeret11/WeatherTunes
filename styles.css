@@ -983,3 +983,45 @@ button.cover:hover::after, button.cover:focus-visible::after { opacity: 1; trans
 /* A problem (no forecast yet, no connection) shows over the card. */
 .widget .finder:has(#status:not(:empty)) { display: block; position: absolute; left: 12px; right: 12px; bottom: 8px; padding: 0; }
 .widget .finder > #status { display: block; margin: 0; font-size: 0.9rem; text-align: left; }
+
+/* The full dashboard card (?kitchen&card): the site's player without its own frame, since
+   Home Assistant's card is the frame. The chart takes whatever height is left, and the
+   extras come in only where there's room (100vw/100vh are the card's own size). */
+.in-card, .in-card body { background: transparent; overflow: hidden; height: 100%; }
+.in-card main.wrap { max-width: none; padding: 0; height: 100%; }
+.in-card main.wrap > .card { margin: 0; }
+.in-card .player {
+  display: flex; flex-direction: column; height: 100%; box-sizing: border-box;
+  padding: 16px; border: 0; overflow: hidden auto;
+  background: color-mix(in srgb, var(--storm-sky) calc(var(--energy) * 22% + var(--dim) * 6%), transparent);
+}
+.in-card .player, .in-card .player[data-phase] { box-shadow: none; }
+.in-card .player > * { flex: none; }
+.in-card .movements { display: none; }
+.in-card .now-playing { --cs: clamp(96px, 26vh, 180px); gap: 12px 18px; }
+.in-card .now-info h2 { font-size: 1.6rem; }
+.in-card .summary { font-size: 0.95rem; margin-bottom: 12px; }
+.in-card .play { min-height: 48px; padding: 0 24px 0 18px; font-size: 1.05rem; }
+.in-card .play svg { width: 22px; height: 22px; }
+.in-card .fc-head { margin-top: 14px; }
+.in-card .player > .stage { flex: 1 0 190px; container-type: size; }
+.in-card .hours { --zh: calc(100cqh - var(--zt) - 14px - var(--rh) - var(--ax)); }
+/* A place's weather in words, beside the cover on a wide card. */
+.in-card #desc { display: none; }
+@media (min-width: 700px) and (min-height: 480px) {
+  .in-card #desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 12px; }
+}
+@media (max-height: 560px) { .in-card .chips { display: none; } }
+@media (max-height: 470px) { .in-card .fc-head { display: none; } .in-card .player > .stage { margin-top: 12px; } }
+/* A narrow card: the cover beside the place, Play across the full width under both. */
+@media (max-width: 560px) {
+  .in-card .now-playing { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: repeat(4, auto); gap: 0 14px; --cs: clamp(84px, 22vh, 128px); }
+  .in-card .record { grid-row: 1 / span 4; }
+  .in-card .now-info > .eyebrow { grid-row: 1; }
+  .in-card .now-info > h2 { grid-row: 2; font-size: 1.35rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .in-card .now-info > .summary { grid-row: 3; margin: 0; font-size: 0.85rem; }
+  .in-card .play-row { grid-column: 1 / -1; grid-row: 5; }
+  .in-card .player .nowhour { display: none; } /* it would push the chart down; the chart marks the hour too */
+}
+/* While the liner notes cover the dashboard, only they show. */
+.in-card.notes-open main.wrap { opacity: 0; } /* not visibility: the chart's icons and labels set their own */

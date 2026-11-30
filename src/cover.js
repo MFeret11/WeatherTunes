@@ -41,16 +41,22 @@ function rng(text) {
 
 const FLAGS = new URL("../vendor/flags/", import.meta.url).href;
 
-/** The country's flag as a small sticker in the corner, like a parental advisory label. */
 let flagsOn = true;
-/** Turns the flag sticker off, for builds that leave the flag files out (the Home Assistant card). */
+/** Turns the flags off (the cover's sticker and the one on the back), for builds that leave the flag files out (the Home Assistant card). */
 export function showFlags(on) { flagsOn = !!on; }
 
+/** A country's flag image, or null if flags are off, or there's no country (out at sea). */
+export function flagUrl(cc) {
+  return flagsOn && /^[A-Za-z]{2}$/.test(cc ?? "") ? `${FLAGS}${cc.toLowerCase()}.svg` : null;
+}
+
+/** The country's flag as a small sticker in the corner, like a parental advisory label. */
 function flag(cc) {
-  if (!flagsOn || !/^[A-Za-z]{2}$/.test(cc ?? "")) return ""; // switched off, out at sea, or no country
+  const url = flagUrl(cc);
+  if (!url) return "";
   const w = 12, h = 9, x = 100 - 6 - w, y = 100 - 6 - h;
   return `<g><rect x="${x - 0.8}" y="${y - 0.8}" width="${w + 1.6}" height="${h + 1.6}" rx=".6" fill="#fff" opacity=".95"/>` +
-    `<image href="${FLAGS}${cc.toLowerCase()}.svg" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/></g>`;
+    `<image href="${url}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/></g>`;
 }
 
 const HIGHLAND_M = 500; // towns at least this high (metres) get mountains on the horizon cover

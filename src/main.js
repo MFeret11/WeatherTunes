@@ -11,7 +11,7 @@ import { cueTimes } from "./engine.js";
 import { toWav, wavName } from "./wav.js";
 import { dateAt, songKey, usable, loadSong, saveSong } from "./songcache.js";
 import { weatherIcon, tempColor } from "./icons.js";
-import { coverArt, showFlags } from "./cover.js";
+import { coverArt, flagUrl, showFlags } from "./cover.js";
 import { pressing } from "./vinyl.js";
 import { CODES, SUITE } from "./mapping.js";
 import { fetchSuite } from "./seasons.js";
@@ -53,6 +53,9 @@ const KITCHEN = new URLSearchParams(location.search).has("kitchen");
 const WIDGET = KITCHEN && new URLSearchParams(location.search).has("widget");
 document.documentElement.classList.toggle("kitchen", KITCHEN);
 document.documentElement.classList.toggle("widget", WIDGET);
+// &card is the full version for a dashboard card: the site's player, sized to fit its card.
+const IN_CARD = KITCHEN && !WIDGET && new URLSearchParams(location.search).has("card");
+document.documentElement.classList.toggle("in-card", IN_CARD);
 
 let playing = false;
 let forecast = null;
@@ -499,7 +502,7 @@ function renderSleeveBack() {
   const cat = `WT-${((m.seed ?? 0) >>> 0).toString(16).toUpperCase().padStart(8, "0").slice(-6)}`;
   const cc = /^[A-Za-z]{2}$/.test(forecast.country ?? "") ? forecast.country.toLowerCase() : null;
   document.querySelector(".sleeve-back").innerHTML = `
-    <header class="sb-head"><span>WEATHERTUNES · ${cat}</span>${cc ? `<img src="vendor/flags/${cc}.svg" alt="" width="20" height="15">` : ""}</header>
+    <header class="sb-head"><span>WEATHERTUNES · ${cat}</span>${flagUrl(cc) ? `<img src="${flagUrl(cc)}" alt="" width="20" height="15">` : ""}</header>
     <h2 id="sleeve-title" class="sb-title">${esc(m.name.split(",")[0])}</h2>
     <p class="sb-date">${esc(date)}</p>
     <dl class="sb-credits">${credits.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
@@ -523,8 +526,18 @@ function turnSleeve(back, slow = false) {
 sleeve.querySelector(".sleeve-card").addEventListener("animationend", (e) => {
   if (e.animationName === "sleeve-turn") sleeve.classList.remove("turning");
 });
+/**
+ * A dashboard card is too small for the liner notes, so the card (card/weathertunes-card.js)
+ * lays this page over the whole dashboard while they're open. Where it can't, they open inside the card.
+ */
+function cardNotes(open) {
+  if (!IN_CARD) return;
+  document.documentElement.classList.toggle("notes-open", open);
+  window.frameElement?.dispatchEvent(new CustomEvent("wt-notes", { detail: open }));
+}
 $("cover").addEventListener("click", () => {
   if (!score) return;
+  cardNotes(true);
   sleeve.querySelector(".sleeve-front").innerHTML = coverArt(forecast, score.meta).replace(/id="cv-/g, 'id="sl-').replace(/url\(#cv-/g, "url(#sl-");
   renderSleeveBack();
   turnSleeve(false);
@@ -547,7 +560,10 @@ sleeve.querySelector(".sleeve-card").addEventListener("click", (e) => {
   if (!e.target.closest(".sb-notes")) turnSleeve(!sleeve.classList.contains("flipped"));
 });
 $("sleeve-close").addEventListener("click", () => sleeve.close());
-sleeve.addEventListener("close", () => clearTimeout(sleeveTimer));
+sleeve.addEventListener("close", () => {
+  clearTimeout(sleeveTimer);
+  cardNotes(false);
+});
 // A click on the dimmed backdrop (outside the sleeve and its buttons) puts it down.
 sleeve.addEventListener("click", (e) => { if (e.target === sleeve) sleeve.close(); });
 
@@ -737,7 +753,7 @@ const player = new Player({
   onBar: highlight,
   onEvent,
   onWait: (waiting) => {
-    if (playing) playBtn.querySelector("span").textContent = waiting ? waitLabel() : "Stop";
+    if (playing) playBtn.querySelector("span").textContent = waiting ? playWaitLabel() : "Stop";
     showWait(playing && waiting);
   },
   onEnd: (error) => {
@@ -771,7 +787,7 @@ function stop() {
 }
 
 function setPlayState(on) {
-  playBtn.querySelector("span").textContent = on ? (player.isWaiting ? waitLabel() : "Stop") : "Play";
+  playBtn.querySelector("span").textContent = on ? (player.isWaiting ? playWaitLabel() : "Stop") : "Play";
   document.querySelector(".player").classList.toggle("playing", on);
   showWait(on && player.isWaiting);
   kitchenIdle();
@@ -790,8 +806,8 @@ function waitLabel() {
   return shownSecs >= 2 ? `${word} ${shownSecs} s` : word;
 }
 /**
- * The widget has no Play button to count down on, so it says this over its chart. Over
- * plain http the song arrives all at once, so there's no estimate: it counts up instead.
+ * The dashboard card's wording: on its Play button, or over the widget's chart (the
+ * widget has no Play button). Over plain http the song arrives all at once, so there's no estimate: it counts up instead.
  * Call after waitLabel(), which works out shownSecs.
  */
 function composingLabel() {
@@ -799,6 +815,11 @@ function composingLabel() {
   if (shownSecs != null) return shownSecs >= 2 ? `${word} ${shownSecs} s left` : word;
   const waited = Math.floor(player.waitInfo()?.waited ?? 0);
   return !window.isSecureContext && waited >= 3 ? `${word} ${waited} s so far` : word;
+}
+/** What the Play button says while it waits. */
+function playWaitLabel() {
+  const label = waitLabel();
+  return IN_CARD ? composingLabel() : label;
 }
 function showWait(on) {
   playBtn.classList.toggle("preparing", on);
@@ -809,7 +830,7 @@ function showWait(on) {
     const info = player.waitInfo();
     if (info?.fraction != null) playBtn.style.setProperty("--prep", info.fraction.toFixed(3));
     else playBtn.style.removeProperty("--prep");
-    playBtn.querySelector("span").textContent = waitLabel();
+    playBtn.querySelector("span").textContent = playWaitLabel();
     $("composing").textContent = composingLabel();
   };
   tick();
@@ -1045,8 +1066,9 @@ async function geoAlreadyAllowed() {
 //   &city=<name>        or a city to look up (the first match is used)
 //   &units=us|metric    the house's units
 //   &theme=light|dark   light or dark (see the script in index.html; default dark)
-//   &flags=0            no flag sticker on the cover (builds without the flag files)
+//   &flags=0            no flags on the cover or its back (builds without the flag files)
 //   &widget             the compact version, for a dashboard card: tap anywhere to play
+//   &card               the full version for a dashboard card, sized to fit it
 //   &autoplay           start playing at once, where the browser allows it
 //   &return=<seconds>   when embedded (a Home Assistant dashboard), go back to the
 //                       page that opened this one after that long without a song playing
@@ -1136,11 +1158,11 @@ function kitchenIdle() {
 }
 
 /**
- * The display stays open for days, so reload (when no song is playing) once the
+ * The display stays open for days, so reload (when no song is playing or being read about) once the
  * morning's new day is saved, or, if it never comes, once it's well into the day.
  */
 async function kitchenRefresh() {
-  if (playing) return;
+  if (playing || sleeve.open) return;
   const shown = forecast?.date;
   const reload = () => (KITCHEN_ENTRY ? location.replace(KITCHEN_ENTRY) : location.reload());
   if (!KITCHEN_DATA) {
@@ -1181,7 +1203,7 @@ async function kitchenPlace() {
 
 async function startKitchen() {
   const q = new URLSearchParams(location.search);
-  $("kitchen-back").hidden = !embedded || WIDGET;
+  $("kitchen-back").hidden = !embedded || WIDGET || IN_CARD;
   // The widget is all one button: a tap anywhere plays or stops the song.
   if (WIDGET) {
     document.querySelector(".player").addEventListener("click", () => {

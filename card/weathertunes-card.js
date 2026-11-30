@@ -1,11 +1,12 @@
 // WeatherTunes card for Home Assistant dashboards.
 //
 //   type: custom:weathertunes-card
+//   layout: compact                    # optional: just the cover and a small chart (default: full)
 //   city: Oslo                         # optional: another place instead of your home
 //   data: /local/weathertunes/cache/   # optional: a folder with a song rendered ahead of time
 //
-// The card is deliberately thin. It holds an iframe of the WeatherTunes app in its
-// compact "widget" layout (the files next to this one), so the app's styles and
+// The card is deliberately thin. It holds an iframe of the WeatherTunes app (the files
+// next to this one) in one of two layouts, so the app's styles and
 // Home Assistant's never meet, and a change in Home Assistant's frontend has very
 // little here to break. Everything runs in the browser.
 //
@@ -15,7 +16,15 @@
 const VERSION = "__VERSION__"; // stamped by tools/build_card.py
 const HERE = new URL(".", import.meta.url).href; // /local/community/WeatherTunes/
 const APP = "wt-app.html";
-const ROW_PX = 56; // a sections-view row; three of them fit the cover and the chart
+const ROW_PX = 56; // a sections-view row
+const ROW_GAP_PX = 8; // and the gap between two
+// Each layout: the app's name for it, and its size in sections-view rows.
+const LAYOUTS = {
+  full: { flag: "card", rows: 8, minRows: 7, maxRows: 14 }, // the site's player and hour-by-hour chart
+  compact: { flag: "widget", rows: 3, minRows: 2, maxRows: 5 }, // the cover and a small chart; tap anywhere to play
+};
+const DEFAULT_LAYOUT = "full";
+const heightPx = (rows) => rows * ROW_PX + (rows - 1) * ROW_GAP_PX;
 const round1 = (x) => (Math.round(Number(x) * 10) / 10).toFixed(1);
 const samePath = (p) => (typeof p === "string" && /^\/[\w./%-]*$/.test(p) && !p.startsWith("//") ? p : null);
 
@@ -26,20 +35,53 @@ class WeatherTunesCard extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; height: 100%; }
-        ha-card { height: 100%; min-height: ${ROW_PX * 3}px; overflow: hidden; display: flex; }
-        iframe { flex: 1; width: 100%; min-height: ${ROW_PX * 3}px; border: 0; display: block; background: transparent; color-scheme: normal; }
+        ha-card { height: 100%; min-height: var(--wt-min-height); overflow: hidden; display: flex; }
+        /* The frame is a popover only so it can be laid over the whole dashboard for the
+           liner notes. Moving an iframe in the page would reload it and stop the song;
+           opening its popover doesn't. Until then it sits in the card like any other box. */
+        .frame { position: static; display: flex; flex: 1; width: auto; height: auto; max-width: none; max-height: none;
+          margin: 0; padding: 0; border: 0; overflow: hidden; background: transparent; }
+        .frame:popover-open { position: fixed; inset: 0; width: 100vw; height: 100dvh; }
+        iframe { flex: 1; width: 100%; border: 0; display: block; background: transparent; color-scheme: normal; }
       </style>
-      <ha-card><iframe title="WeatherTunes: today's forecast as music" loading="lazy"></iframe></ha-card>`;
+      <ha-card><div class="frame" popover="manual"><iframe title="WeatherTunes: today's forecast as music" loading="lazy"></iframe></div></ha-card>`;
     this._frame = this.shadowRoot.querySelector("iframe");
+    this._frame.addEventListener("wt-notes", (e) => this._notes(e.detail));
+    this._frame.addEventListener("load", () => this._notes(false)); // a fresh page has no notes open
     this._config = {};
     this._src = null;
   }
 
   setConfig(config) {
+    if (config.layout != null && !Object.hasOwn(LAYOUTS, config.layout)) throw new Error(`layout must be one of: ${Object.keys(LAYOUTS).join(", ")}`);
     if (config.city != null && typeof config.city !== "string") throw new Error("city must be a place name, for example: Oslo");
     if (config.data != null && !samePath(config.data)) throw new Error("data must be a path on this server, for example: /local/weathertunes/cache/");
     this._config = config;
+    this._size();
     this._update();
+  }
+
+  /** Home Assistant says which kind of view the card is in: "grid" is a sections view. */
+  set layout(view) {
+    this._view = view;
+    this._size();
+  }
+
+  /** A sections view gives the card its height, down to minRows. Other views don't, so it takes its normal size. */
+  _size() {
+    const { rows, minRows } = this._layout();
+    this.style.setProperty("--wt-min-height", `${heightPx(this._view === "grid" ? minRows : rows)}px`);
+  }
+
+  _layout() {
+    return LAYOUTS[this._config.layout ?? DEFAULT_LAYOUT];
+  }
+
+  /** Lay the app over the whole dashboard while its liner notes are open. */
+  _notes(open) {
+    const box = this._frame.parentElement;
+    if (!box.showPopover) return; // an older browser: the notes open inside the card
+    if (open !== box.matches(":popover-open")) open ? box.showPopover() : box.hidePopover();
   }
 
   set hass(hass) {
@@ -65,7 +107,7 @@ class WeatherTunesCard extends HTMLElement {
     q.set("flags", "0");
     if (this._config.data) q.set("data", this._config.data);
     q.set("theme", this._dark() ? "dark" : "light"); // as it loads; later changes go through _theme()
-    return `${HERE}${APP}?v=${encodeURIComponent(VERSION)}&kitchen&widget&${q}`;
+    return `${HERE}${APP}?v=${encodeURIComponent(VERSION)}&kitchen&${this._layout().flag}&${q}`;
   }
 
   _dark() {
@@ -92,12 +134,13 @@ class WeatherTunesCard extends HTMLElement {
 
   // Masonry view: height in units of about 50 px.
   getCardSize() {
-    return 3;
+    return Math.ceil(heightPx(this._layout().rows) / 50);
   }
 
   // Sections view.
   getGridOptions() {
-    return { columns: 12, rows: 3, min_columns: 6, min_rows: 2, max_rows: 5 };
+    const { rows, minRows, maxRows } = this._layout();
+    return { columns: 12, rows, min_columns: 6, min_rows: minRows, max_rows: maxRows };
   }
 
   static getStubConfig() {
@@ -107,6 +150,7 @@ class WeatherTunesCard extends HTMLElement {
   // The visual editor, built by Home Assistant from this description.
   static getConfigForm() {
     const labels = {
+      layout: "Layout",
       city: "City (leave empty for your home)",
       data: "Folder with a song rendered ahead of time",
     };
@@ -116,6 +160,10 @@ class WeatherTunesCard extends HTMLElement {
     };
     return {
       schema: [
+        { name: "layout", default: DEFAULT_LAYOUT, selector: { select: { mode: "dropdown", options: [
+          { value: "full", label: "Full: cover, Play button and hour-by-hour chart" },
+          { value: "compact", label: "Compact: cover and a small chart" },
+        ] } } },
         { name: "city", selector: { text: {} } },
         { name: "data", selector: { text: {} } },
       ],
