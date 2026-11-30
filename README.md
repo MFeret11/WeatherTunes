@@ -8,7 +8,53 @@ Each hour of the day gets two beats (half a bar), so a song lasts about 20 secon
 
 Every song comes with liner notes explaining why it sounds the way it does.
 
-**Live at [mferet.com/WeatherTunes](https://mferet.com/WeatherTunes/).** Use your location or search for any city to hear today's forecast there, or try one of ten sample days. Season suite plays a place's year: a typical day from each season, back to back. Next up: a full synth panel and a play-along keyboard. See [SPEC.md](SPEC.md) for the plan.
+**Live at [mferet.com/WeatherTunes](https://mferet.com/WeatherTunes/).** Use your location or search for any city to hear today's forecast there, or try one of ten sample days. Season suite plays a place's year: a typical day from each season, back to back. It also comes as a [Home Assistant card](#home-assistant-card). Next up: a full synth panel and a play-along keyboard. See [SPEC.md](SPEC.md) for the plan.
+
+## Home Assistant card
+
+![WeatherTunes on a Home Assistant dashboard: the full layout with today's forecast, a Play button and the hour-by-hour chart, and the compact layout set to Reykjavik](docs/ha-card.png)
+
+The same player works as a card on [Home Assistant](https://www.home-assistant.io/) dashboards. It plays today's forecast for your home, from the location Home Assistant already knows. It all runs in the browser showing the dashboard: there's no integration, add-on or API key, and nothing new runs on your Home Assistant server.
+
+### Install
+
+It needs Home Assistant 2026.11 or newer, and installs from the Marketplace (called HACS before 2026.11).
+
+[![Open WeatherTunes in the Marketplace of your Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=MFeret11&repository=WeatherTunes&category=plugin)
+
+1. Select the button above. Or, in the Marketplace, open **Add from link**, paste `https://github.com/MFeret11/WeatherTunes` and choose the type **Dashboard**. WeatherTunes isn't in the Marketplace's catalog yet, so it's added from its GitHub link, which needs the Marketplace connected to a GitHub account. It asks you to connect one if it isn't.
+2. Install it, and reload the page when it asks. The Marketplace adds the card to your dashboard resources. If yours are managed in YAML, add `/local/community/WeatherTunes/weathertunes-card.js` as a `module` yourself.
+3. Edit a dashboard, add a card and pick **WeatherTunes**. Tap Play to hear your day.
+
+### Options
+
+All three are optional, and all are in the card's visual editor, so there's no YAML to write.
+
+| Option | What it does |
+|---|---|
+| `layout` | `full` (the default): the cover, a Play button and the hour-by-hour chart. `compact`: the cover and a small chart; tap anywhere to play. |
+| `city` | Another place instead of your home, for example `Oslo`. The first match in Open-Meteo's place search is used. |
+| `data` | Advanced, usually left empty: a folder on your Home Assistant server holding today's song made ahead of time by `tools/kitchen_render.py`, such as `/local/weathertunes/cache/`. |
+
+```yaml
+type: custom:weathertunes-card
+layout: compact
+city: Reykjavik
+```
+
+### What to expect
+
+The first tap each day composes the song in your browser. On a laptop it starts playing within a couple of seconds on a calm day and after about 20 seconds in a storm; phones and tablets can take longer. A countdown on the Play button (over the chart in the compact layout) shows how long is left. The song is then kept in the browser for the rest of the day, so later taps play at once.
+
+Browsers only let a song start before it's finished over `https://`. If you reach Home Assistant over plain `http://`, as many homes do, the whole song is composed first and the count goes up instead of down.
+
+### Privacy
+
+Your home's coordinates are rounded to 0.1° (about 10 km) before they leave the card, and go only to [Open-Meteo](https://open-meteo.com/), for the forecast and air quality. The card also asks NOAA for aurora activity and Nager.Date for public holidays, and those see at most your country. Its fonts and code are all installed with it, so it loads nothing from anywhere else, and everything it keeps stays in your browser.
+
+### Support
+
+WeatherTunes is a hobby project. [Issues](https://github.com/MFeret11/WeatherTunes/issues) are welcome, though replies may take a while.
 
 ## Run it
 
@@ -28,7 +74,7 @@ The tests run in the browser, so there's nothing to install:
 - `test/render.html?fixture=london-drizzle`: renders a song offline and reports peak level, loudness and clipping (add `&solo=melody` to check one layer)
 - `test/smoke.html`: drives the real page against the live weather service: featured city, search, units, samples, shared links, error fallback, and a song playing once and stopping. Run it in real time (not with `--virtual-time-budget`), since it waits on the audio clock; it posts its result to `/__result` like `render.html`.
 
-CI runs `test/index.html` in headless Chrome on every push, along with a [gitleaks](https://github.com/gitleaks/gitleaks) secret scan.
+CI runs `test/index.html` in headless Chrome on every push, along with a [gitleaks](https://github.com/gitleaks/gitleaks) secret scan, and builds the Home Assistant card, which stops if any file points at one that isn't there.
 
 The two pages that wait on the audio clock have a runner that serves the repo, opens the page in real time and prints what it reports: `tools/run_page.py "test/render.html?fixture=london-drizzle"` or `tools/run_page.py test/smoke.html` (exit code 1 if any check fails).
 
@@ -48,6 +94,10 @@ Headless: `tools/headless.sh --virtual-time-budget=20000 --dump-dom http://local
 - `src/describe.js`: the forecast in plain words, like a forecaster would say it.
 - `src/main.js`: the page. Picks a place, plays the song, draws the hour-by-hour chart (with tonight's moon and any aurora), follows the song across it hour by hour, and turns the cover over to show the liner notes.
 - `src/cover.js`: draws the day's album cover from the forecast (sky colour by hour, sun at the hottest hour, rain, snow and lightning).
+- `src/songcache.js`: keeps today's finished song in the browser (IndexedDB), one per place, so the Home Assistant card plays at once after the first tap of the day.
+- `card/weathertunes-card.js`: the Home Assistant card. It's deliberately thin: it holds the app in an iframe, passes in the home's rounded location and the light or dark theme, and sizes itself for both kinds of dashboard.
+- `tools/build_card.py`: builds the card's release files. The Marketplace installs a flat list of files and browsers keep them for a month, so it gives every file a flat name and puts a version on every reference between them. Pushing a `v*` tag runs it and publishes a release (`.github/workflows/release.yml`).
+- `vendor/fonts/`: the card's own copies of the site's fonts (SIL Open Font License), fetched by `tools/fetch_fonts.py`, so a card in someone's home doesn't call Google Fonts.
 - `samples/`: real forecasts for ten contrasting days, fetched with `tools/fetch_fixtures.py`.
 
 Weather and air-quality data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Aurora activity from NOAA's Space Weather Prediction Center (public domain); the sample days use GFZ Potsdam's Kp index (CC BY 4.0). Public holidays from [Nager.Date](https://date.nager.at/).

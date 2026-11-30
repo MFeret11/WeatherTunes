@@ -354,7 +354,7 @@ Anyone running Home Assistant installs WeatherTunes from the Marketplace, adds a
 
 **Release:**
 1. Validate with the `hacs/action` GitHub Action and HA's frontend lint in CI.
-2. README section: what it does, a screenshot, how to add it in the Marketplace (with a my.home-assistant.io button if one works there), privacy (what leaves the browser: rounded coordinates to Open-Meteo, nothing else).
+2. README section: what it does, a screenshot, how to add it in the Marketplace (with a my.home-assistant.io button if one works there), privacy (what leaves the browser: rounded coordinates to Open-Meteo, nothing else). (Done 2026-11-30, with `docs/ha-card.png` from the test container.)
 3. Install the first release through the Marketplace in the test container, as a custom repository.
 4. Once that works, open the pull request to `hacs/default` straight away, because review takes months (needs a repo description, topics, issues on, an image in the README, a full release, and `hacs/action` passing with nothing ignored). Share it as a custom repository meanwhile (HA community forum post).
 
