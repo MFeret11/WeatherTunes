@@ -2,8 +2,11 @@ name: HACS
 
 # Checks the repository against the Marketplace catalog's rules (the catalog and this
 # action keep the HACS name): hacs.json, description, topics, a release
-# with the card in it). Runs after each release, weekly, and by hand.
+# with the card in it). Runs after each release, weekly, by hand, and on pushes to
+# hacs-card (release, schedule and by-hand runs only start once this file is on main).
 on:
+  push:
+    branches: [hacs-card]
   release:
     types: [published]
   schedule:
