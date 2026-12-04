@@ -5,6 +5,7 @@ import "./weather.test.js";
 import "./sky.test.js";
 import "./engine.test.js";
 import "./seasons.test.js";
+import "./rare.test.js";
 import "./vinyl.test.js";
 import "./songcache.test.js";
 await run();

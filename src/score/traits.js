@@ -8,6 +8,7 @@
 import * as M from "../mapping.js";
 import { clamp, mean } from "../util.js";
 import { eyeHours, frontHour } from "./analyze.js";
+import { rareWeight } from "./rare.js";
 
 const DC = M.DEEP_COLD, HT = M.HEAT, WO = M.WHITEOUT;
 
@@ -18,9 +19,12 @@ const DC = M.DEEP_COLD, HT = M.HEAT, WO = M.WHITEOUT;
  */
 export function hourTraits(H, A) {
   const feels = (h) => h.feels ?? h.temp;
+  const rareCold = rareWeight(A.rare, "cold");
   return {
     heat: H.map((h) => +clamp((feels(h) - HT.fromFeels) / (HT.fullFeels - HT.fromFeels), 0, 1).toFixed(3)),
-    deep: H.map((h) => +clamp((DC.fromFeels - feels(h)) / (DC.fromFeels - DC.fullFeels), 0, 1).toFixed(3)),
+    // A cold that's rare for the place brings some of the deep-cold sound to the colder half of the day.
+    deep: H.map((h) => Math.max(+clamp((DC.fromFeels - feels(h)) / (DC.fromFeels - DC.fullFeels), 0, 1).toFixed(3),
+      h.temp <= (A.stats.tMin + A.stats.tMax) / 2 ? +(M.RARE.coldDeep * rareCold).toFixed(3) : 0)),
     whiteout: H.map((h) => (M.CODES.snow.includes(h.code)
       ? +clamp((h.gust - WO.fromGust) / (WO.fullGust - WO.fromGust), 0, 1).toFixed(3) : 0)),
     ice: H.map((h) => M.CODES.ice.includes(h.code)),

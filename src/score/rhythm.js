@@ -9,10 +9,10 @@ import { bassVel, beatVel, beatKept } from "./traits.js";
  * The bass: the chord's root (or a pedal on the home note), patterned by wind and energy.
  */
 export function bassLine(ctx) {
-  const { H, root, gateFor, busierRow, T, chordPcs, bassFeel, pedal } = ctx;
+  const { H, homeAt, gateFor, busierRow, T, chordPcs, bassFeel, pedal } = ctx;
   const bass = [];
   for (let b = 0; b < M.BARS; b++) {
-    const pc = pedal[b] ? root : chordPcs(b)[0]; // a pedal holds the home note under the chord
+    const pc = pedal[b] ? homeAt(b) : chordPcs(b)[0]; // a pedal holds the home note under the chord
     const m = 36 + pc; // root between C2 and B2
     const feel = bassFeel[b];
     let pattern;
@@ -31,7 +31,7 @@ export function bassLine(ctx) {
  * Storm drums: a low pulse that gathers into a roll as a peak approaches.
  */
 export function stormDrums(ctx) {
-  const { root, energy, day } = ctx;
+  const { homeAt, energy, day } = ctx;
   const R = M.ARC;
   const drums = [];
   for (let b = 0; b < M.BARS; b++) {
@@ -43,7 +43,7 @@ export function stormDrums(ctx) {
     row.hits.forEach((pos, k) => {
       // Within a roll the hits crescendo too.
       const vel = v0 + (v1 - v0) * energy[b] * (0.7 + (0.3 * k) / row.hits.length);
-      drums.push({ bar: b, pos, dur: 1, midi: 36 + root, vel: +vel.toFixed(3) }); // timpani-like, on the home note
+      drums.push({ bar: b, pos, dur: 1, midi: 36 + homeAt(b), vel: +vel.toFixed(3) }); // timpani-like, on the home note
     });
   }
   for (const d of drums) d.note = midiToNote(d.midi);
@@ -54,7 +54,7 @@ export function stormDrums(ctx) {
  * The rain beat (see RAIN_BEAT): a 2-hour garage pattern under grey, wet hours.
  */
 export function rainBeat(ctx) {
-  const { H, rng, day } = ctx;
+  const { H, A, rng, day } = ctx;
   const RB = M.RAIN_BEAT;
   const garage = [];
   for (let b = 0; b < M.BARS - 1; b++) {
@@ -69,7 +69,8 @@ export function rainBeat(ctx) {
         garage.push({ bar: b, pos: st - off, kind, vel: +clamp(v + (rng() - 0.5) * 2 * RB.humanize, 0.05, 1).toFixed(3) });
       }
     };
-    const wet = 0.7 + 0.3 * (h.pop / 100);
+    // Welcome rain in a dry place (see RARE) plays livelier.
+    const wet = (0.7 + 0.3 * (h.pop / 100)) * (A.rare?.relief ? 1 + (M.RARE.rainBeat - 1) * A.rare.relief : 1);
     if (h.precip >= RB.kickMm) hit("kick", RB.kick, RB.vel.kick * wet);
     hit("snare", RB.snare, RB.vel.snare * wet);
     hit("hat", RB.hats, RB.vel.hat * wet);

@@ -50,7 +50,7 @@ Browsers only let a song start before it's finished over `https://`. If you reac
 
 ### Privacy
 
-Your home's coordinates are rounded to 0.1° (about 10 km) before they leave the card, and go only to [Open-Meteo](https://open-meteo.com/), for the forecast and air quality. The card also asks NOAA for aurora activity and Nager.Date for public holidays, and those see at most your country. Its fonts and code are all installed with it, so it loads nothing from anywhere else, and everything it keeps stays in your browser.
+Your home's coordinates are rounded to 0.1° (about 10 km) before they leave the card, and go only to [Open-Meteo](https://open-meteo.com/), for the forecast, air quality and the past 30 years of the same weeks. The card also asks NOAA for aurora activity and Nager.Date for public holidays, and those see at most your country. Its fonts and code are all installed with it, so it loads nothing from anywhere else, and everything it keeps stays in your browser.
 
 ### Support
 
@@ -89,6 +89,7 @@ Headless: `tools/headless.sh --virtual-time-budget=20000 --dump-dom http://local
 - `src/engine.js`: builds a score's instruments and effects with [Tone.js](https://tonejs.github.io/) (bundled in `vendor/`, MIT).
 - `src/stream.js`: plays a song by rendering it offline and streaming the audio to a plain buffer player as it's made (through `src/tap.worklet.js`), so phones never have to run the synths live. Mid-song mute and 32-bit changes render the rest again (starting early enough that held notes carry on) and crossfade over. It also plays a queue of songs for the Season suite.
 - `src/weather.js`: fetches today's [Open-Meteo](https://open-meteo.com/) forecast and city search, plus air quality, aurora activity ([NOAA SWPC](https://www.swpc.noaa.gov/)), public holidays ([Nager.Date](https://date.nager.at/)) and recent lows. Caches it for an hour and cleans it up (fills gaps, 24 hours, dew point and feels-like).
+- `src/climate.js` and `src/score/rare.js`: rare weather. Fetches the same weeks of the past 30 years for the place, then ranks today against them, so a rainy day in the desert can sound like the event it is there.
 - `src/sky.js`: the moon's phase, rise and set, lunar eclipses, solstices and equinoxes, meteor showers and magnetic latitude, all worked out in the browser.
 - `src/seasons.js`: the Season suite. Finds each season's most typical recent day from 30 years of daily weather ([Open-Meteo](https://open-meteo.com/)'s ERA5 archive), then fetches those days hour by hour.
 - `src/describe.js`: the forecast in plain words, like a forecaster would say it.

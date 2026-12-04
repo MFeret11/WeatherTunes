@@ -2,6 +2,8 @@
 // /v1/forecast response into a clean Forecast object (exactly 24 hours, no
 // nulls, plain field names).
 
+import { normalsFor } from "./climate.js";
+
 const FIELDS = {
   temp: "temperature_2m",
   rh: "relative_humidity_2m",
@@ -17,10 +19,11 @@ const FIELDS = {
   cape: "cape",
   uv: "uv_index",
   snowDepth: "snow_depth",
+  snowfall: "snowfall",
 };
 export const HOURLY_FIELDS = Object.values(FIELDS);
 // Used only when a whole column is missing.
-const DEFAULTS = { temp: 15, rh: 60, pressure: 1013, wind: 10, gust: 15, dir: 0, pop: 0, precip: 0, cloud: 50, code: 0, isDay: 1, cape: 0, uv: 0, snowDepth: 0 };
+const DEFAULTS = { temp: 15, rh: 60, pressure: 1013, wind: 10, gust: 15, dir: 0, pop: 0, precip: 0, cloud: 50, code: 0, isDay: 1, cape: 0, uv: 0, snowDepth: 0, snowfall: 0 };
 // These are categories, so gaps copy the nearest value instead of averaging.
 const DISCRETE = new Set(["code", "isDay"]);
 
@@ -68,6 +71,7 @@ export function feelsLike(t, rh, windKmh) {
  *   kp        [{ time: UTC ISO, kp }] 3-hourly geomagnetic activity (NOAA SWPC / GFZ)
  *   holidays  [{ date, name, localName, global }] public holidays (Nager.Date)
  *   minTemps  the daily low (°C) of each of the previous weeks' days, oldest first
+ *   normals   this time of year here over 30 years (src/climate.js), for rare weather
  * Any of them may be missing; the song simply leaves that part out.
  */
 function normalizeExtras(x, date) {
@@ -78,6 +82,7 @@ function normalizeExtras(x, date) {
     kp: nums(x?.kp)?.filter((k) => Number.isFinite(k.kp) && k.time).map((k) => ({ t: Date.parse(/Z$/.test(k.time) ? k.time : k.time + "Z"), kp: k.kp })) ?? null,
     holidays: nums(x?.holidays)?.filter((hd) => hd.date === date && hd.global !== false).map((hd) => ({ name: hd.name, localName: hd.localName })) ?? null,
     minTemps: nums(x?.minTemps)?.filter((v) => Number.isFinite(v)) ?? null,
+    normals: x?.normals?.q ? x.normals : null,
   };
 }
 
@@ -223,8 +228,9 @@ export async function fetchForecast(place, { fetchFn = fetch, storage = session(
     let flight = flights?.get(key);
     if (!flight) {
       flight = (async () => {
-        const extras = fetchExtras(lat, lon, place.cc, { fetchFn, now });
-        const { minTemps, ...day } = todayOnly(await getJson(forecastUrl(lat, lon), fetchFn));
+        const forecast = getJson(forecastUrl(lat, lon), fetchFn);
+        const extras = fetchExtras(lat, lon, place.cc, { fetchFn, now, after: forecast });
+        const { minTemps, ...day } = todayOnly(await forecast);
         if (!day.hourly || !day.hourly.temperature_2m) throw new Error("forecast had no hourly data");
         day.extras = { ...(await extras), minTemps: minTemps ?? null };
         try { storage && storage.setItem(key, JSON.stringify({ savedAt: now, raw: day })); } catch { /* full or blocked */ }
@@ -235,6 +241,13 @@ export async function fetchForecast(place, { fetchFn = fetch, storage = session(
       flight.then(landed, landed);
     }
     raw = { ...(await flight) };
+  } else if (!raw.extras.normals) {
+    // Kept from before the normals arrived (they're slow the first time): add them if they're in now.
+    const normals = await within(normalsFor(lat, lon, { date: raw.daily?.time?.[0], fetchFn, now }), EXTRAS_MS).catch(() => null);
+    if (normals) {
+      raw = { ...raw, extras: { ...raw.extras, normals } };
+      try { storage && storage.setItem(key, JSON.stringify({ savedAt: now, raw })); } catch { /* full or blocked */ }
+    }
   }
   raw.country_code = place.cc || null;
   const f = normalizeForecast(raw, place.name);
@@ -244,27 +257,35 @@ export async function fetchForecast(place, { fetchFn = fetch, storage = session(
 }
 
 /**
- * Air quality, geomagnetic activity and holidays, fetched alongside the forecast
+ * Air quality, geomagnetic activity, holidays and normals, fetched alongside the forecast
  * (the recent lows come with the forecast itself). Each is optional: a slow or failed one is left out after a few
  * seconds, so it never holds up the song.
  */
-export async function fetchExtras(lat, lon, cc, { fetchFn = fetch, now = Date.now(), ms = EXTRAS_MS } = {}) {
+export async function fetchExtras(lat, lon, cc, { fetchFn = fetch, now = Date.now(), ms = EXTRAS_MS, after = null } = {}) {
   const quiet = (p) => p.catch(() => null);
   // The place's own date isn't known until the forecast is back, and around New Year
   // it can be a year ahead of UTC or behind it (time zones run from −12 to +14 hours).
   // So then both years are asked for; normalizeExtras() keeps the day that matches.
   const years = [...new Set([-12, 14].map((h) => new Date(now + h * 3600000).getUTCFullYear()))];
-  const [air, kp, holidays] = await Promise.all([
+  const [air, kp, holidays, normals] = await Promise.all([
     quiet(getJson(airUrl(lat, lon), fetchFn, ms)),
     quiet(getJson(KP_API, fetchFn, ms)),
     cc ? quiet(Promise.all(years.map((y) => holidaysFor(y, cc, fetchFn, ms))).then((lists) => lists.flat())) : null,
+    // The normals are many small requests, so they wait for the forecast (`after`) to be
+    // back: Open-Meteo slows or refuses a visitor's requests when too many run at once.
+    // They keep loading after the wait, so they're kept for next time.
+    quiet(within(Promise.resolve(after).then(() => normalsFor(lat, lon, { fetchFn, now })), ms)),
   ]);
   return {
     aqi: air?.hourly?.us_aqi ?? null,
     kp: Array.isArray(kp) ? kp.map((k) => ({ time: k.time_tag, kp: k.kp })) : null,
     holidays,
+    normals,
   };
 }
+
+/** p, or null if it takes longer than ms (p carries on). */
+const within = (p, ms) => Promise.race([p, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
 
 /** A country's public holidays for a year, kept in this browser for a week. */
 export async function holidaysFor(year, cc, fetchFn = fetch, ms = EXTRAS_MS) {

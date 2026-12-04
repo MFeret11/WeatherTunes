@@ -11,7 +11,7 @@ import { melodyLift, melodyNotes, restChance, noteGate, melodyVel } from "./trai
  * Returns { melody, held } (held: how many notes were tied).
  */
 export function melodyLine(ctx) {
-  const { H, A, stats, root, energy, gateFor, busierRow, T, rng, pick, day, stir, lift, evening, chordPcs, octave, pitchAt } = ctx;
+  const { H, A, stats, homeAt, energy, gateFor, busierRow, T, rng, pick, day, stir, lift, evening, chordPcs, octave, pitchAt } = ctx;
   const D = M.DYNAMICS;
   const GL = M.GLIDE;
   const C = M.CALM_DETAIL;
@@ -29,6 +29,7 @@ export function melodyLine(ctx) {
   // (on an open ending, home if the chord holds it, so the tune rests while the chord asks).
   const endPcs = (b) => {
     const pcs = chordPcs(b);
+    const root = homeAt(b);
     if (evening.kind === "settled") return [root];
     if (evening.kind === "open" && pcs.includes(root)) return [root];
     const away = pcs.filter((pc) => pc !== root && pc !== pcs[0]);
@@ -48,7 +49,7 @@ export function melodyLine(ctx) {
     while (pitchAt(b, idx) > MEL.high) idx -= octave;
     return idx;
   };
-  const tonicPcs = [root, (root + 7) % 12];
+  const tonicPcs = (b) => [homeAt(b), (homeAt(b) + 7) % 12];
 
   const melody = [];
   let prev = null;
@@ -82,7 +83,7 @@ export function melodyLine(ctx) {
       if (k === 0) {
         idx = last ? snapTo(anchor, endPcs(b), b) : anchor;
         if (!last && sectionEnd && rhythm.length === 1) { // a one-note bar that ends a section still cadences
-          const pcs = chordPcs(b).filter((pc) => tonicPcs.includes(pc));
+          const pcs = chordPcs(b).filter((pc) => tonicPcs(b).includes(pc));
           idx = snapTo(idx, pcs.length ? pcs : chordPcs(b), b);
         }
       } else if (rng() < restChance(T, b, M.REST_PER_CLOUD * (h.cloud / 100)) && !(sectionEnd && k === rhythm.length - 1)) {
@@ -98,7 +99,7 @@ export function melodyLine(ctx) {
         idx = inRange(idx, b);
         if (pos === M.STEPS / 2) idx = snapTo(idx, chordPcs(b), b); // the hour's second beat is a chord tone
         if (sectionEnd && k === rhythm.length - 1) {
-          const pcs = chordPcs(b).filter((pc) => tonicPcs.includes(pc));
+          const pcs = chordPcs(b).filter((pc) => tonicPcs(b).includes(pc));
           // Root or fifth if the chord has one, otherwise any chord tone (a half cadence).
           idx = snapTo(idx, pcs.length ? pcs : chordPcs(b), b);
         }

@@ -63,6 +63,43 @@ export function twistChords(H, A, arc, bars, { day, deep, front, seed }) {
   return out;
 }
 
+/**
+ * Rare weather (see RARE), in place on `bars` after the twists: the rarest event's
+ * peak chord turns into a major chord outside the key, coloured by its mood. From
+ * RARE.levels.lift the next chord is the new key's V and every bar after it moves up
+ * RARE.liftSemitones (bar.lift). Ordinary twists on those chords, and on the first
+ * chord in the new key, give way (`story` is the chords from before the twists).
+ * Returns { twist: { bar, kind, mood, shift }, pivot, lift: { bar, semitones } } or null.
+ */
+export function rareChords(bars, A, twists, story) {
+  const top = A.rare?.top;
+  if (!top) return null;
+  const R = M.RARE, BPC = M.BARS_PER_CHORD, n = M.BARS / BPC;
+  const lifting = top.level >= 2;
+  // Not the first chord, and room for the pivot, the new key and the ending after it.
+  const c = clamp(Math.floor(top.peak / BPC), 1, lifting ? n - 4 : n - 2);
+  const claimed = lifting ? [c, c + 1, c + 2] : [c];
+  for (let k = twists.length - 1; k >= 0; k--) {
+    if (!claimed.includes(twists[k].chord)) continue;
+    for (let b = twists[k].bar; b < twists[k].bar + BPC; b++) bars[b] = { ...story[b] };
+    twists.splice(k, 1);
+  }
+  const inKey = (s) => [0, 4, 7].every((i) => MODES[bars[c * BPC].mode].includes((s + i) % 12));
+  const shift = R.twist[top.mood].find((s) => !inKey(s)) ?? R.twist[top.mood][0];
+  for (let b = c * BPC; b < (c + 1) * BPC; b++) bars[b] = { mode: "ionian", deg: 0, shift, twist: "rare" };
+  const out = { twist: { bar: c * BPC, kind: top.kind, mood: top.mood, shift }, pivot: null, lift: null };
+  if (!lifting) return out;
+  // The pivot: a major chord a fifth above the new home (mixolydian, so its seventh is flat).
+  const L = R.liftSemitones;
+  const pivot = (c + 1) * BPC;
+  for (let b = pivot; b < pivot + BPC; b++) bars[b] = { mode: "mixolydian", deg: 0, shift: (L + 7) % 12, twist: "pivot" };
+  const from = pivot + BPC;
+  for (let b = from; b < M.BARS; b++) bars[b] = { ...bars[b], shift: ((bars[b].shift ?? 0) + L) % 12, lift: L };
+  out.pivot = { bar: pivot };
+  out.lift = { bar: from, semitones: L };
+  return out;
+}
+
 /** One cycle of an arpeggio over `ladder` (chord tones, low to high), by shape (see ARP). */
 export function arpRun(ladder, shape) {
   const L = ladder, n = L.length;

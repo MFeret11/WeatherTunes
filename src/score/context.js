@@ -5,7 +5,7 @@ import { melodyDegrees, scalePitches, triadPcs, stepAbove } from "../theory.js";
 import { clamp, mulberry32 } from "../util.js";
 import { seedFor, analyze, bassFeels, calmStir } from "./analyze.js";
 import { MODE_ORDER, afterFront, storyArc, dayArc, storyChords } from "./story.js";
-import { twistChords, pedalBars, chordColour, eveningOutlook, openDegree } from "./harmony.js";
+import { twistChords, rareChords, pedalBars, chordColour, eveningOutlook, openDegree } from "./harmony.js";
 import { daySky } from "./sky.js";
 import { hourTraits, chordDeep } from "./traits.js";
 
@@ -53,7 +53,10 @@ export function scoreContext(f) {
   const firstLoops = M.PROGRESSIONS[arc.chapters[0].mode][A.trend];
   const progression = firstLoops[seed % firstLoops.length];
   // Twists: a few chords step outside the mode where the weather surprises (see TWISTS).
+  const story = barChords.map((x) => ({ ...x })); // before the twists, for rareChords
   const twists = twistChords(H, A, arc, barChords, { day, deep: T.deep, front: T.front, seed });
+  // Rare weather (see RARE): a chord outside the key at its peak, and from 1 in RARE.levels.lift a new key.
+  const rareTurn = rareChords(barChords, A, twists, story);
   // The ending follows the evening: weather moving in leaves the last chord away from home.
   const evening = eveningOutlook(H);
   if (evening.kind === "open") {
@@ -63,7 +66,9 @@ export function scoreContext(f) {
   }
   const chordDeg = (b) => barChords[b].deg;
   const rootAt = (b) => (root + (barChords[b].shift ?? 0)) % 12;
-  const keyAt = (b) => `${barChords[b].mode}@${barChords[b].shift ?? 0}`;
+  const keyAt = (b) => `${barChords[b].mode}@${barChords[b].shift ?? 0}${barChords[b].lift ? "+" : ""}`;
+  // Home: the key's tonic, a step higher after a rare day's lift.
+  const homeAt = (b) => (root + (barChords[b].lift ?? 0)) % 12;
   // Each chord's colour (sevenths, ninths, sus, spread) from its two hours.
   const colours = Array.from({ length: M.BARS / M.BARS_PER_CHORD }, (_, c) => {
     const b = c * M.BARS_PER_CHORD;
@@ -96,8 +101,9 @@ export function scoreContext(f) {
     if (tables[k]) continue;
     const p = scalePitches(rootAt(b), m, melodyDegrees(m, snow));
     // A twisted chord's scale may not hold the tonic: step 0 is its nearest note (lower on a tie).
-    let base = p.indexOf(rootMidi);
-    if (base < 0) base = p.reduce((best, x, i) => (Math.abs(x - rootMidi) < Math.abs(p[best] - rootMidi) ? i : best), 0);
+    const home = rootMidi + (barChords[b].lift ?? 0); // after a lift, step 0 is the new tonic, so the tune rises with it
+    let base = p.indexOf(home);
+    if (base < 0) base = p.reduce((best, x, i) => (Math.abs(x - home) < Math.abs(p[best] - home) ? i : best), 0);
     tables[k] = { p, base };
   }
   const octave = melodyDegrees(mode, snow).length; // steps per octave
@@ -106,6 +112,6 @@ export function scoreContext(f) {
   const pedal = pedalBars(H, barChords);
   return {
     f, H, A, stats, root, snow, energy, gateFor, swing, busierRow, T, SK, seed, rng, pick, day, stir, arc, lift, barChords, modeAt, mode, progression,
-    twists, evening, chordDeg, rootAt, keyAt, colours, colourAt, chordPcs, tables, octave, pitchAt, bassFeel, pedal,
+    twists, rareTurn, homeAt, evening, chordDeg, rootAt, keyAt, colours, colourAt, chordPcs, tables, octave, pitchAt, bassFeel, pedal,
   };
 }

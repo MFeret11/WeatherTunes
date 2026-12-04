@@ -231,6 +231,22 @@ None of these change the melody, bass, pad or drums; they add parts on top or sh
 
 The page shows these as chips under the forecast, draws tonight's real moon phase (or stars when it's down) on the chart, and glows green over aurora hours. The liner notes mention the most notable of these (an eclipse, auroras, a meteor shower, a solstice or equinox, a holiday, the first frost) in one sentence.
 
+### 6.3c Rare weather (added 2026-12-04)
+
+A rainy day in the desert shouldn't sound like a rainy day in Pennsylvania. `src/climate.js` fetches the same weeks of each of the last 30 years for the place (the ERA5 archive, one small request a year, about 2 s the first time and then kept in the browser for six months per half-month), and `src/score/rare.js` ranks today against them: rain or snow this heavy, a high this warm, a low this cold, a sky this clear or grey, gusts this strong. "1 in N" is about one day in N at this time of year being at least that far out.
+
+Two corrections keep the ranking honest, both checked on a year of archived forecasts for six cities: temperatures move along their 30-year warming trend to this year (otherwise a third of days were "rare" warm), and today's value is moved by how the forecast model differs from the archive over its own last two years of the same weeks (the forecast's skies run 7–15 points clearer, and Mumbai's model changed in 2025). A grey sky on a wet day belongs to the rain and isn't counted on its own.
+
+Only the rarest event shapes the harmony; numbers are in `RARE` in `mapping.js`:
+
+| How rare | What you hear | Share of days (checked) |
+|---|---|---|
+| 1 in 30 | At the peak, a major chord from outside the key, by mood: a bright III for welcome weather (rain in a dry place, snow, a clear sky), the sweet, uneasy II (Lydian's raised fourth) for warmth, a dark bVI or bII for cold, grey or wind | about 15–20% |
+| 1 in 100 | Then the new key's V, and the rest of the song a whole step higher, melody included; a rising run of bells on the new home chord marks it | about 4–9% |
+| 1 in 200 | That stretch also plays twice (§6.8) | about 2–5% |
+
+Each kind adds its own colour too. Rain where under 20% of days here are wet (rare or not: the drier the place, the more) is a relief: it gives back up to 75% of the darkening rain and cloud cause, so the key stays bright, the rain beat plays livelier and the first dry hours after it glint with high bells. A rare clear sky adds brightness, and a rare cold brings in some of the deep-cold sound (`DEEP_COLD`) even when it isn't cold in absolute terms. The liner notes say how rare it was ("Rain like this falls about 1 day in 70 here in early December…"). Without the normals (a slow first load, the samples, Season suite days) the song is exactly what it was.
+
 ### 6.4 The rules that keep it musical
 1. Every melody note is in the scale, with no exceptions.
 2. **Beat 1 and beat 3 snap to the nearest chord tone** of the current chord. This rule matters more than any other for making the result sound composed.

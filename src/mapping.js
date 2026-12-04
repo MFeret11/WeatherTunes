@@ -12,7 +12,7 @@
 //                               FILTER, REVERB, PAN_WIDTH, DRIVE, TONE
 //   8. Day mood and outliers    MOOD, HEAT, DEEP_COLD, ICE_STORM, EYE, WHITEOUT, FRONT, HAIL
 //   9. Sky and air              DARK, MOON, AURORA, METEORS, AIR, UV, SNOW_COVER, COVER_FX, FROST,
-//                               CALENDAR, CHIMES
+//                               CALENDAR, CHIMES, RARE
 //  10. Instruments              MELODY_VOICES, PAD_VOICES, ARP_VOICE, SWELL, RETRO32
 //  11. Mix and master           MIX, STORM_DRUMS_DB, SOFT_CLIP, ENDING, SUITE
 
@@ -689,6 +689,42 @@ export const CALENDAR = { holidayVel: 0.4, seasonVel: 0.35 };
 // Bells for all of the above sit in this range (MIDI), above the snow bells.
 export const CHIMES = { low: 72, high: 100 };
 
+// Rare weather (src/score/rare.js): today against 30 years of the same weeks here.
+// "1 in N" = about one day in N at this time of year is at least this far out.
+// Only the rarest event shapes the harmony; each rare kind adds its own colour.
+//   levels    from 1 in `twist` a chord steps outside the key at the peak; from
+//             `lift` the key lifts liftSemitones there for the rest of the song and
+//             a rising run of bells (motif) marks it; from `stretch` the song also
+//             plays that chord twice (STRETCH weight `rare`). amount runs 0 → 1 from
+//             twist to stretch.
+//   twist     the major chord at the peak, by mood: the first in its list (semitones
+//             above home) that isn't already in the key, so it's always heard as a
+//             step outside. welcome lifts to a bright III (else IV, VI); warm plays
+//             II (the sweet, uneasy raised fourth of Lydian; else VI); cold and
+//             strange drop to a dark bVI (else bII, bIII, VII)
+//   relief    rain where under dryShare of days here see ≥ 1 mm (rare or not: the drier
+//             the place, the more), or rare snow, is welcome: it undoes up to `relief`
+//             of the darkening rain and cloud give (BRIGHTNESS),
+//             the rain beat plays rainBeat × louder, and the first dry hours after it
+//             glint with petrichor bells
+//   clearLift a rare clear sky adds up to this much brightness
+//   coldDeep  a rare cold (even a mild one, for the place) brings in up to this much
+//             of the deep-cold sound (DEEP_COLD)
+export const RARE = {
+  levels: { twist: 30, lift: 100, stretch: 200 }, // checked on a year of five cities: about 15–20%, 4–9% and 2–5% of days
+  minDays: 300,                  // fewer days in the normals than this: no rarity
+  minWetMm: 1, minSnowCm: 0.5,   // less than this falling never counts as rare
+  dryShare: 0.2,
+  order: ["snow", "wet", "cold", "warm", "clear", "windy", "grey"], // ties: the more striking first
+  twist: { welcome: [4, 5, 9], warm: [2, 9], cold: [8, 1, 3, 11], strange: [8, 1, 3, 11] },
+  liftSemitones: 2,
+  motif: { notes: 4, every: 2, vel: 0.42, dur: 4 }, // up the new key's home chord from its tonic, `every` sixteenths apart
+  relief: 0.75, rainBeat: 1.25,
+  petrichor: { hours: 2, perHour: 2, vel: 0.2 },
+  clearLift: 0.15,
+  coldDeep: 0.6,
+};
+
 // ==== 10. Instruments ============================================================
 // A voice is plain data that the engine turns into a Tone.js synth:
 //   synth   Tone class for each PolySynth voice ("Synth" or "FMSynth")
@@ -899,7 +935,7 @@ export const ENDING = { releaseSec: 2.6, padReleaseSec: 3.4, tailSec: 3 };
 // chord held for `bars` bars (two from coda.long), the last few melody notes at half
 // speed, drips if it rained late, then the usual ENDING.
 export const STRETCH = {
-  weights: { storm: 1, front: 1, eye: 1, wetStarts: 0.6, fogLifts: 0.6, sunBreaks: 0.6, tempDrop: 0.7, sky: 0.6 },
+  weights: { storm: 1, front: 1, eye: 1, rare: 1, wetStarts: 0.6, fogLifts: 0.6, sunBreaks: 0.6, tempDrop: 0.7, sky: 0.6 },
   stormFrom: 0.6, wetMm: 1, dryHours: 3, tempDropC: 4,
   greyHours: 4, greyCloud: 80, clearCloud: 40,
   min: 0.6, maxChords: 4, maxQuiet: 1,

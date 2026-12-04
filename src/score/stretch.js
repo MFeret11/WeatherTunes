@@ -18,7 +18,7 @@ const wet = (h) => h.precip >= 0.2 || h.code >= M.CODES.wetFrom;
 
 /** How eventful each chord is: [{ chord, score, kind: "weather" | "quiet", why }]. */
 export function eventfulness(ctx, { chimes, shimmer }) {
-  const { H, A, T } = ctx;
+  const { H, A, T, rareTurn } = ctx;
   const S = M.STRETCH, W = S.weights;
   const n = M.BARS / M.BARS_PER_CHORD;
   const out = [];
@@ -38,6 +38,8 @@ export function eventfulness(ctx, { chimes, shimmer }) {
       && H.slice(b - S.greyHours, b).every(grey))) add("sunBreaks", W.sunBreaks, "quiet");
     const before = H[Math.max(0, b0 - 1)].temp;
     if (before - Math.min(H[b0].temp, H[b0 + 1].temp) >= S.tempDropC) add("tempDrop", W.tempDrop, "weather");
+    // The rarest days (RARE.levels.stretch) give the rare chord a second pass.
+    if (rareTurn && A.rare.top.level >= 3 && hours.includes(rareTurn.twist.bar)) add("rare", W.rare, "weather");
     if (chimes.some((x) => hours.includes(x.bar) && x.kind === "meteor") || shimmer.some((x) => hours.includes(x.bar) && x.kind === "aurora")) add("sky", W.sky, "quiet");
     found.sort((x, y) => y.score - x.score);
     out.push({ chord: c, score: found[0]?.score ?? 0, kind: found[0]?.kind ?? null, why: found[0]?.why ?? null });

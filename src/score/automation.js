@@ -3,7 +3,7 @@
 import * as M from "../mapping.js";
 import { MODE_LABELS, keyName, chordLabel, stepAbove } from "../theory.js";
 import { clamp } from "../util.js";
-import { capeLevel, hourBrightness } from "./analyze.js";
+import { capeLevel, hourBrightness, rareLight } from "./analyze.js";
 import { linerNotes, notesAsText } from "./liner.js";
 import * as O from "./traits.js";
 
@@ -71,7 +71,7 @@ export function barAutomation(ctx) {
  * The score's meta: key, chords and their names, story, outliers, sky and liner notes.
  */
 export function scoreMeta(ctx, { melody, arp, rain, bells, drums, garage, beat, crackle, atmosphere, fx, automation, chimes, shimmer }, held, units) {
-  const { f, H, A, stats, root, snow, swing, T, SK, seed, day, stir, arc, barChords, modeAt, mode, progression, twists, evening, chordDeg, colours, colourAt, chordPcs, bassFeel, pedal } = ctx;
+  const { f, H, A, stats, root, snow, swing, T, SK, seed, day, stir, arc, barChords, modeAt, mode, progression, twists, rareTurn, evening, chordDeg, colours, colourAt, chordPcs, bassFeel, pedal } = ctx;
   const K = M.CHORD_COLOUR;
   const chords = Array.from({ length: M.BARS }, (_, b) => chordLabel(modeAt(b), chordDeg(b)));
   for (const t of twists) for (let b = t.bar; b < t.bar + M.BARS_PER_CHORD; b++) {
@@ -80,6 +80,11 @@ export function scoreMeta(ctx, { melody, arp, rain, bells, drums, garage, beat, 
       const to = chords[t.bar + M.BARS_PER_CHORD];
       chords[b] = /^[Ii]$/.test(to) ? "V" : `V/${to}`; // V of the tonic is just V (a major V in a minor key)
     }
+  }
+  // Rare weather (see RARE): the mood chord, and the pivot into the lifted key (V of the new home).
+  if (rareTurn) for (let b = 0; b < M.BARS; b++) {
+    if (barChords[b].twist === "rare") chords[b] = { 1: "bII", 2: "II", 3: "bIII", 4: "III", 5: "IV", 8: "bVI", 9: "VI", 11: "VII" }[barChords[b].shift];
+    if (barChords[b].twist === "pivot") chords[b] = "V/II";
   }
   // With colour: "Imaj7", "ii9", "Vsus4", "IVadd9".
   const chordNames = chords.map((label, b) => {
@@ -105,6 +110,8 @@ export function scoreMeta(ctx, { melody, arp, rain, bells, drums, garage, beat, 
     barModes: barChords.map((x) => x.mode),
     barShifts: barChords.map((x) => x.shift ?? 0),
     twists, pedal, ending: evening,
+    // Rare weather: { events, period, years, relief, turn: { twist, pivot, lift } } (see RARE), or null.
+    rare: A.rare?.events.length || A.rare?.relief ? { ...A.rare, turn: rareTurn } : null,
     chordDegrees: barChords.map((x) => x.deg),
     chapters: arc.chapters.map((c) => ({ bar: c.chord * M.BARS_PER_CHORD, mode: c.mode, label: MODE_LABELS[c.mode], turn: c.turn })),
     capeMax: Math.max(...f.hours.map((h) => h.cape ?? 0)),
@@ -115,7 +122,7 @@ export function scoreMeta(ctx, { melody, arp, rain, bells, drums, garage, beat, 
   meta.stir = stir;
   meta.deepCold = T.deep;
   meta.outliers = { heat: T.heat, whiteout: T.whiteout, ice: T.ice, eye: T.eye, front: T.front };
-  meta.hourBrightness = H.map((h) => +clamp(hourBrightness(h, A.stormHour), 0, 1).toFixed(3));
+  meta.hourBrightness = H.map((h) => +clamp(hourBrightness(h, A.stormHour) + rareLight(h, A.rare), 0, 1).toFixed(3));
   const { sky: _sky, ...skyMeta } = SK;
   meta.sky = { ...skyMeta, magLat: SK.sky.magLat };
   meta.liner = linerNotes(f, A, meta, { melody, arp, rain, bells, drums, garage, beat, crackle, atmosphere, fx, automation, chimes, shimmer }, units);

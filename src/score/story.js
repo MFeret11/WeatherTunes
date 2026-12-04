@@ -2,7 +2,7 @@
 // (calm, build, peak, release), and the chord under every bar.
 
 import * as M from "../mapping.js";
-import { hourBrightness } from "./analyze.js";
+import { hourBrightness, rareLight } from "./analyze.js";
 import { majorTriad } from "./harmony.js";
 
 export const modeFor = (br, tMean) => M.MODE_THRESHOLDS.find(
@@ -36,7 +36,7 @@ export function storyArc(H, A, margin = M.STORY.margin) {
   const S = { ...M.STORY, margin };
   const n = M.BARS / M.BARS_PER_CHORD;
   const raw = Array.from({ length: n }, (_, c) =>
-    Math.min(...H.slice(c * M.BARS_PER_CHORD, (c + 1) * M.BARS_PER_CHORD).map((h) => hourBrightness(h, A.stormHour)))
+    Math.min(...H.slice(c * M.BARS_PER_CHORD, (c + 1) * M.BARS_PER_CHORD).map((h) => hourBrightness(h, A.stormHour) + rareLight(h, A.rare)))
       - (c * M.BARS_PER_CHORD >= (A.moodFrom ?? 0) ? A.moodDark ?? 0 : 0));
   const br = raw.map((_, c) => {
     let sum = 0, w = 0;

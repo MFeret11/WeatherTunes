@@ -3,6 +3,9 @@ import { openingPlace, forecastUrl, todayOnly, fetchForecast, fetchExtras, searc
 
 const sample = await (await fetch("../samples/kyoto-spring.json")).json();
 
+/** The requests for this time of year's normals (src/climate.js). */
+const isNormals = (u) => u.includes("archive-api") || u.includes("historical-forecast-api");
+
 /** A fake fetch that records calls and answers from a function. */
 function fakeFetch(answer) {
   const calls = [];
@@ -116,7 +119,7 @@ test("extras: air quality, Kp, holidays and recent lows come back in one shape",
   equal(x.aqi.length, 24);
   equal(x.kp, [{ time: "2025-04-26T00:00:00", kp: 5.33 }]);
   equal(x.holidays[0].name, "Shōwa Day");
-  equal(f.calls.length, 3, "air, Kp and holidays only: the lows come with the forecast");
+  equal(f.calls.filter((u) => !isNormals(u)).length, 3, "air, Kp and holidays only (and the normals): the lows come with the forecast");
   for (const u of f.calls) {
     const q = new URL(u).searchParams;
     if (q.has("latitude")) assert(q.get("latitude") === "35.0" && q.get("longitude") === "135.8", `rounded: ${u}`);
@@ -147,14 +150,14 @@ test("one forecast request brings today's hours and the recent lows", async () =
   equal(day.date, "2025-04-26");
   equal(day.hours.length, 24);
   equal(day.extras.minTemps.length, 60);
-  equal(f.calls.filter((c) => c.includes("/v1/forecast")).length, 1, "no separate request for the lows");
+  equal(f.calls.filter((c) => c.includes("/v1/forecast") && !isNormals(c)).length, 1, "no separate request for the lows");
 });
 
 test("extras: a failing service is simply left out", async () => {
   const f = fakeFetch((url) => (url.includes("hourly=temperature_2m") ? { body: sample } : { status: 503, body: {} }));
   const day = await fetchForecast({ name: "Kyoto", lat: 35, lon: 135.8, cc: "JP" }, { fetchFn: f, storage: null });
   equal(day.hours.length, 24);
-  equal(day.extras, { aqi: null, kp: null, holidays: null, minTemps: null });
+  equal(day.extras, { aqi: null, kp: null, holidays: null, minTemps: null, normals: null });
 });
 
 test("dew point and feels-like", () => {
@@ -170,7 +173,7 @@ test("dew point and feels-like", () => {
 test("the cache isn't used across the place's midnight", async () => {
   const storage = memoryStorage();
   const f1 = fakeFetch((url) => (url.includes("/v1/forecast") ? { body: { ...sample, utc_offset_seconds: 9 * 3600 } } : { status: 404, body: {} }));
-  const calls = () => f1.calls.filter((u) => u.includes("/v1/forecast")).length;
+  const calls = () => f1.calls.filter((u) => u.includes("/v1/forecast") && !isNormals(u)).length;
   const place = { name: "Kyoto, Japan", lat: 35.0, lon: 135.8 };
   const lateEvening = Date.UTC(2025, 3, 26, 14, 40); // 11:40 pm in Kyoto
   await fetchForecast(place, { fetchFn: f1, storage, now: lateEvening });
@@ -209,7 +212,7 @@ test("two requests for the same place at once share one fetch", async () => {
   const f = fakeFetch((url) => (url.includes("/v1/forecast") ? { body: sample } : { status: 404, body: {} }));
   const place = { name: "Kyoto, Japan", lat: 35.0, lon: 135.8 };
   const [a, b] = await Promise.all([fetchForecast(place, { fetchFn: f, storage }), fetchForecast(place, { fetchFn: f, storage })]);
-  equal(f.calls.filter((u) => u.includes("/v1/forecast")).length, 1);
+  equal(f.calls.filter((u) => u.includes("/v1/forecast") && !isNormals(u)).length, 1);
   equal(a.hours, b.hours);
   // A failure isn't kept: the next request tries again.
   const down = fakeFetch(() => ({ status: 503, body: {} }));

@@ -1,15 +1,15 @@
-// The sky's own layers: bells for the moon, meteors, frost, seasons and holidays,
+// The sky's own layers: bells for the moon, meteors, frost, seasons, holidays and rare weather,
 // and shimmer for UV and auroras.
 
 import * as M from "../mapping.js";
-import { midiToNote } from "../theory.js";
+import { midiToNote, triadPcs } from "../theory.js";
 import { clamp, mulberry32 } from "../util.js";
 
 /**
  * Sky bells: moonrise, shooting stars, frost, a solstice or equinox, a holiday.
  */
 export function skyChimes(ctx) {
-  const { H, root, SK, seed, keyAt, chordPcs, tables } = ctx;
+  const { H, A, homeAt, SK, seed, keyAt, chordPcs, tables, rootAt, modeAt, rareTurn } = ctx;
   // Their own random stream, so adding them never changes the rest of the song.
   const srng = mulberry32((seed ^ 0x5eed) >>> 0);
   const chimes = [];
@@ -21,7 +21,7 @@ export function skyChimes(ctx) {
   if (moon.rise != null && moon.illum >= M.MOON.minIllum && SK.dark[Math.floor(moon.rise)] > 0.3
     && 1 - M.MOON.cloudBlock * (H[Math.floor(moon.rise)].cloud / 100) >= M.MOON.bellClear) {
     const bar = Math.floor(moon.rise);
-    const p = chimePitches(bar, [(root + 7) % 12]);
+    const p = chimePitches(bar, [(homeAt(bar) + 7) % 12]);
     const [v0, v1] = M.MOON.bellVel;
     chime(bar, clamp(Math.round((moon.rise - bar) * M.STEPS), 0, M.STEPS - 1), p[Math.floor(p.length / 2)], v0 + (v1 - v0) * moon.illum, "moon", 8);
   }
@@ -51,13 +51,33 @@ export function skyChimes(ctx) {
   if (SK.season) {
     const bar = Math.floor(SK.season.hour);
     const pos = clamp(Math.round((SK.season.hour - bar) * M.STEPS), 0, M.STEPS - 1);
-    for (const pc of [root, (root + 7) % 12]) chime(bar, pos, chimePitches(bar, [pc])[0], M.CALENDAR.seasonVel, "season", 8);
+    for (const pc of [homeAt(bar), (homeAt(bar) + 7) % 12]) chime(bar, pos, chimePitches(bar, [pc])[0], M.CALENDAR.seasonVel, "season", 8);
   }
   // A holiday signs off with a rising arpeggio over the final chord.
   if (SK.holiday) {
     const bar = M.BARS - 2;
     const arp = chimePitches(bar, chordPcs(bar)).slice(0, 5);
     arp.forEach((midi, k) => chime(bar + Math.floor((k * 3) / M.STEPS), (k * 3) % M.STEPS, midi, M.CALENDAR.holidayVel, "holiday", 6));
+  }
+  // Rare weather (see RARE). A new key is marked by a rising run of bells from its tonic.
+  const RR = M.RARE;
+  if (rareTurn?.lift) {
+    const bar = rareTurn.lift.bar;
+    const ladder = chimePitches(bar, triadPcs(rootAt(bar), modeAt(bar), 0)); // the new key's home chord, low to high
+    const from = ladder.findIndex((m) => m % 12 === homeAt(bar));
+    ladder.slice(from, from + RR.motif.notes).forEach((midi, k) => chime(bar, k * RR.motif.every, midi, RR.motif.vel, "rare", RR.motif.dur));
+  }
+  // Petrichor: after welcome rain, the first dry hours glint.
+  if (A.rare?.relief > 0) {
+    const PT = RR.petrichor;
+    const wetH = (h) => h.precip >= 0.1;
+    for (let b = 1; b < M.BARS; b++) {
+      if (!wetH(H[b - 1]) || wetH(H[b])) continue;
+      for (let k = b; k < Math.min(M.BARS, b + PT.hours) && !wetH(H[k]); k++) {
+        const p = chimePitches(k);
+        for (let j = 0; j < PT.perHour; j++) chime(k, Math.floor(srng() * M.STEPS), p[p.length - 1 - Math.floor(srng() * 4)], PT.vel * A.rare.relief, "petrichor", 2);
+      }
+    }
   }
   chimes.sort((x, y) => x.bar - y.bar || x.pos - y.pos);
   return chimes;

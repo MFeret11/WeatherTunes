@@ -205,6 +205,10 @@ export function linerNotes(f, A, meta, layers, units) {
   if (hollow >= 3) add(6, white.length >= 2 ? "The deep cold hollows the chords out to bare, open intervals."
     : "The deep cold hollows the chords out to bare, open intervals and thins the band, so the melody rings out alone in the frozen air.", null, 2);
 
+  // Rare weather (see RARE): how rare, and what the music does about it.
+  const rareNote = rareSentence(meta.rare, H, layers.chimes.some((c) => c.kind === "petrichor"));
+  if (rareNote) add(rareNote.bar, rareNote.text, rareNote.listen, rareNote.weight);
+
   // The sky's one notable thing, placed when it happens (an eclipse at its hour, the rest at night).
   const sky = skyNote(f, meta.sky, layers, units);
   if (sky) {
@@ -246,6 +250,44 @@ export function linerNotes(f, A, meta, layers, units) {
     .filter((e, i, xs) => xs.findIndex((x) => Math.abs(x.bar - e.bar) < 2) === i).slice(0, 4)
     .sort((a, b) => a.bar - b.bar).map((e) => ({ bar: Math.max(0, Math.min(H.length - 1, e.bar)), text: e.listen }));
   return { lead, paragraphs: [story], listen };
+}
+
+// Rare weather, by kind: what's rare, and its verb.
+const RARE_WHAT = { wet: ["Rain like this", "falls"], snow: ["Snow like this", "falls"], warm: ["A high like this", "comes"],
+  cold: ["A low like this", "comes"], clear: ["A sky this clear", "comes"], grey: ["A sky this grey", "comes"], windy: ["Gusts this strong", "come"] };
+
+/** "about 1 day in 15", "about 1 day in 60", "fewer than 1 day in 100". */
+export function oneInWords(n) {
+  if (n >= M.RARE.levels.stretch) return `fewer than 1 day in ${M.RARE.levels.stretch}`;
+  return `about 1 day in ${n < 20 ? n : n < 100 ? Math.round(n / 5) * 5 : Math.round(n / 10) * 10}`;
+}
+
+/** The rarest event as one sentence placed at its chord: { bar, text, listen, weight }, or null. */
+function rareSentence(rare, H, glints) {
+  const top = rare?.events[0], turn = rare?.turn;
+  const scarce = (what) => `${what} is scarce here, so it brightens the song instead of darkening it${glints ? ", and the dry hours after it glint" : ""}.`;
+  if (!top || !turn) {
+    // Rain in a dry place that isn't rare enough for its own chord still lifts the mood.
+    if (!(rare?.relief >= 0.3)) return null;
+    const first = Math.max(0, H.findIndex((h) => h.precip >= 0.1));
+    return { bar: first, text: scarce("Rain"), listen: null, weight: 1.6 };
+  }
+  const [what, verb] = RARE_WHAT[top.kind];
+  const t = hourLabel(turn.twist.bar);
+  const chord = top.mood === "welcome" ? `a bright, faraway chord lifts the harmony around ${t}`
+    : top.mood === "warm" ? `around ${t} the harmony slips onto a sweet, slightly uneasy chord`
+      : `around ${t} the harmony drops to a dark, distant chord`;
+  let text = `${what} ${verb} ${oneInWords(top.oneIn)} here in ${rare.period}, so ${chord}`;
+  if (turn.lift) text += `, then the whole song climbs a step into a new key and a rising run of bells marks the moment${top.level >= 3 ? ". That stretch plays twice" : ""}`;
+  text += ".";
+  if (rare.relief >= 0.3 && (top.kind === "wet" || top.kind === "snow")) {
+    text += ` ${scarce(top.kind === "snow" ? "Snow" : "Rain")}`;
+  }
+  return {
+    bar: turn.twist.bar, text,
+    listen: turn.lift ? `${hourLabel(turn.lift.bar)}, the key lifts` : `${t}, the rare chord`,
+    weight: [0, 2.4, 3.2, 3.6][top.level],
+  };
 }
 
 const moonNoun = (phase) => (/moon$/.test(phase) ? phase : `${phase} moon`);

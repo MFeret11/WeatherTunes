@@ -4,6 +4,7 @@
 
 import * as M from "../mapping.js";
 import { clamp, mean, hashString } from "../util.js";
+import { rareDay, rareWeight } from "./rare.js";
 
 export function seedFor(f) {
   return hashString(`${Number(f.lat).toFixed(1)},${Number(f.lon).toFixed(1)},${f.date}`);
@@ -50,8 +51,13 @@ export function analyze(f) {
   const dayCold = Math.max(...feels.map((t) => clamp((DC.fromFeels - t) / (DC.fromFeels - DC.fullFeels), 0, 1)));
   const harsh = Math.max(dayHeat, dayCold); // see MOOD
   const moodDark = MD.darken * harsh;
-  const brightness = 1 - B.cloud * stats.cloud - B.pop * stats.pop
+  // Rare weather (see RARE): rain in a dry place lifts the gloom it would bring; a rare clear sky shines.
+  const rare = rareDay(f, stats);
+  const wetDark = B.cloud * stats.cloud + B.pop * stats.pop + B.precip * Math.min(1, stats.precipSum / B.precipFullMm);
+  let brightness = 1 - B.cloud * stats.cloud - B.pop * stats.pop
     - B.precip * Math.min(1, stats.precipSum / B.precipFullMm) - (storm ? B.storm : 0) - (moodFrom ? 0 : moodDark);
+  // (Added on, rather than folded in, so a day with nothing rare keeps the exact same number.)
+  if (rare) brightness += M.RARE.relief * rare.relief * wetDark + M.RARE.clearLift * rareWeight(rare, "clear");
   const mode = M.MODE_THRESHOLDS.find(
     (t) => brightness >= t.min && (t.minMeanTemp == null || stats.tMean >= t.minMeanTemp),
   ).mode;
@@ -70,7 +76,7 @@ export function analyze(f) {
   );
   const voices = pickVoices(stats, storm, snow);
   const { raw: intensity, energy, felt, feltEnergy } = dynamicsCurve(H);
-  return { stats, storm, stormHour, snow, brightness, moodDark, moodFrom, dayHeat, harsh, mode, root, bpm, trend, progression, registerOffset, voices, intensity, energy, felt, feltEnergy };
+  return { stats, storm, stormHour, snow, rare, brightness, moodDark, moodFrom, dayHeat, harsh, mode, root, bpm, trend, progression, registerOffset, voices, intensity, energy, felt, feltEnergy };
 }
 
 /** Melody instrument from the mean temperature; pad instrument from sky and moisture. */
@@ -189,6 +195,17 @@ export function hourBrightness(h, stormHour) {
   const B = M.BRIGHTNESS;
   return 1 - B.cloud * (h.cloud / 100) - B.pop * (h.pop / 100)
     - B.precip * Math.min(1, h.precip / M.STORY.precipHourFullMm) - (stormHour(h) ? B.storm : 0);
+}
+
+/**
+ * The light rare weather gives back to an hour (see RARE): welcome rain lifts some of its
+ * own gloom, and a rare clear sky shines. 0 when nothing's rare, so other days are unchanged.
+ */
+export function rareLight(h, rare) {
+  if (!rare) return 0;
+  const B = M.BRIGHTNESS, R = M.RARE;
+  const wetDark = B.cloud * (h.cloud / 100) + B.pop * (h.pop / 100) + B.precip * Math.min(1, h.precip / M.STORY.precipHourFullMm);
+  return R.relief * rare.relief * wetDark + R.clearLift * rareWeight(rare, "clear");
 }
 
 /** Hours in the eye of a hurricane (see EYE): true or false per hour. */
