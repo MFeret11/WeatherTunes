@@ -53,6 +53,9 @@ const KITCHEN = new URLSearchParams(location.search).has("kitchen");
 const WIDGET = KITCHEN && new URLSearchParams(location.search).has("widget");
 document.documentElement.classList.toggle("kitchen", KITCHEN);
 document.documentElement.classList.toggle("widget", WIDGET);
+// &nonumbers: the widget's chart shows only the shape of the day (no temperature or
+// rain numbers), for a dashboard that already shows numbers from another forecast.
+const NO_NUMBERS = WIDGET && new URLSearchParams(location.search).has("nonumbers");
 // &card is the full version for a dashboard card: the site's player, sized to fit its card.
 const IN_CARD = KITCHEN && !WIDGET && new URLSearchParams(location.search).has("card");
 document.documentElement.classList.toggle("in-card", IN_CARD);
@@ -288,7 +291,7 @@ function renderWidgetHours() {
   const edge = (i) => (i < 2 ? " l" : i > 21 ? " r" : "");
   const mark = (i, c, kind) =>
     `<span class="wh-dot ${kind}" style="${at(i)};top:${y(c).toFixed(1)}%"></span>` +
-    `<b class="wh-t ${kind}${edge(i)}" style="${at(i)};top:${y(c).toFixed(1)}%">${deg(c)}</b>`;
+    (NO_NUMBERS ? "" : `<b class="wh-t ${kind}${edge(i)}" style="${at(i)};top:${y(c).toFixed(1)}%">${deg(c)}</b>`);
 
   const box = $("hours");
   box.className = "hours wchart" + (dry ? " dry" : "");
@@ -311,7 +314,7 @@ function renderWidgetHours() {
         <path d="${rain}V100H0Z" class="wh-rain-fill"/>
         <path d="${rain}" class="wh-rain-line" vector-effect="non-scaling-stroke"/>
       </svg>
-      <b class="wh-pop${edge(wetI)}" style="${at(wetI)};top:${(100 - wet).toFixed(1)}%">${wet}%</b>`}
+      ${NO_NUMBERS ? "" : `<b class="wh-pop${edge(wetI)}" style="${at(wetI)};top:${(100 - wet).toFixed(1)}%">${wet}%</b>`}`}
     </div>
     <div class="wh-axis">${[6, 12, 18].map((i) => `<span style="left:${((i / 24) * 100).toFixed(2)}%">${shortHour(i)}</span>`).join("")}</div>
     <span class="wh-now" hidden></span>`;
@@ -1068,6 +1071,7 @@ async function geoAlreadyAllowed() {
 //   &theme=light|dark   light or dark (see the script in index.html; default dark)
 //   &flags=0            no flags on the cover or its back (builds without the flag files)
 //   &widget             the compact version, for a dashboard card: tap anywhere to play
+//   &nonumbers          with &widget: no temperature or rain numbers on the chart
 //   &card               the full version for a dashboard card, sized to fit it
 //   &autoplay           start playing at once, where the browser allows it
 //   &return=<seconds>   when embedded (a Home Assistant dashboard), go back to the
