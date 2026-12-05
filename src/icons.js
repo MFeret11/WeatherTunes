@@ -14,7 +14,8 @@ const drops = (n) => {
 };
 const FLAKES = `<g fill="var(--snow)" stroke="var(--cloud-edge)" stroke-width=".5">${[8, 12.5, 17].map((x, i) => `<circle cx="${x}" cy="${20 + (i % 2)}" r="1.5"/>`).join("")}</g>`;
 const BOLT = `<path d="M13 15.5l-3 4.5h2.5l-1.5 4 4.5-5.5h-2.6l1.6-3z" fill="var(--bolt)"/>`;
-const FOG = `<g stroke="var(--muted)" stroke-width="1.6" stroke-linecap="round"><path d="M4 9h16M6 13h12M4 17h16"/></g>`;
+// A cloud over broken, staggered lines: three even lines on their own read as a menu button.
+const FOG = `${cloud(-3)}<g stroke="var(--cloud-edge)" stroke-width="1.6" stroke-linecap="round"><path d="M3.5 16.5h7M13.5 16.5h7M6.5 20.5h11"/></g>`;
 
 const STARS = `<g fill="var(--moon)"><path d="M9 5l1 2.6 2.6 1-2.6 1L9 12.2 8 9.6 5.4 8.6 8 7.6z"/><circle cx="16.5" cy="7" r="1.1"/><circle cx="15" cy="15.5" r="1.4"/><circle cx="7" cy="17" r=".9"/></g>`;
 

@@ -278,9 +278,9 @@ select, .btn {
 .status:empty { display: none; }
 .status.error { color: #c0392b; }
 :root[data-theme="dark"] .status.error { color: #ff8a80; }
-.extras { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-top: 10px; }
+.extras { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 10px; }
 .samples { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); font-size: 0.9rem; }
-.samples select { max-width: 100%; }
+.samples select { max-width: 100%; min-height: 36px; padding: 6px 12px; font-size: 0.9rem; } /* the same size as Random city beside it */
 .btn.small { padding: 6px 14px; min-height: 36px; font-size: 0.9rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .hint { color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; }
@@ -680,9 +680,11 @@ button.cover:hover::after, button.cover:focus-visible::after { opacity: 1; trans
 @keyframes spin { to { transform: rotate(360deg); } }
 .now-info { min-width: 0; }
 .now-info h2 { margin: 2px 0 4px; font-size: clamp(1.6rem, 4.5vw, 2.4rem); }
+.pn-sep, .pn-rest { font-size: 0.6em; font-weight: 500; color: var(--muted); }
 .summary { margin: 0 0 16px; color: var(--muted); font-size: 0.95rem; }
 .play-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .play {
+  min-width: 7.5em; /* "Play" and "Stop" take the same room, so the buttons beside it stay put */
   display: inline-flex; align-items: center; gap: 10px;
   min-height: 52px; padding: 0 26px 0 20px;
   border: 0; border-radius: 999px;
@@ -756,7 +758,9 @@ button.cover:hover::after, button.cover:focus-visible::after { opacity: 1; trans
   font-family: var(--font-mono); font-size: 0.88rem; color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.player:not(.playing) .nowhour { display: none; }
+.player:not(.playing) .nowhour { visibility: hidden; } /* its room is kept, so Play doesn't push the page down */
+.kitchen .player:not(.playing) .nowhour { display: none; }
+.player .nowhour.note, .player .nowhour.idle { visibility: visible; font-family: var(--font-body); }
 .sum-short { display: none; }
 @media (min-width: 561px) {
   /* "Change place" sits on the label's line, top right, instead of a row of its own. */
@@ -836,20 +840,21 @@ button.cover:hover::after, button.cover:focus-visible::after { opacity: 1; trans
   .now-info > .eyebrow, .now-info > h2, .now-info > .summary, .now-info > .change-top { grid-column: 2; }
   .now-info > .eyebrow { margin: 0; align-self: end; }
   .now-info h2 { font-size: 1.45rem; margin: 0 0 2px; line-height: 1.15; }
+  .pn-sep { display: none; }
+  .pn-rest { display: block; font-size: 0.95rem; line-height: 1.3; }
   .summary { margin: 0; font-size: 0.85rem; }
   .sum-short { display: inline; }
   .sum-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .change-top { display: block; justify-self: start; align-self: start; margin: 2px 0 0; padding: 4px 0; font-size: 0.85rem; }
   .change-row { display: none; }
   .movements { margin: 12px 0 0; }
-  .play-row { margin-top: 14px; gap: 8px; flex-wrap: nowrap; }
+  .play-row { margin-top: 14px; gap: 8px; }
   .play { flex: 1 1 auto; justify-content: center; min-height: 48px; padding: 0 18px; }
   .play-row .btn.small { min-height: 44px; padding: 0 11px; flex: none; }
   .download span, .suite span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .download, .suite { gap: 0; }
-  .nowhour { display: none; }
-  .player.playing .play-row { flex-wrap: wrap; }
-  .player.playing .nowhour { display: block; margin: 0; }
+  .play-row { flex-wrap: wrap; } /* the buttons fit on one line; the line under them wraps to its own */
+  .nowhour { margin: 0; }
   .fc-head { margin-top: 14px; }
   .fc-key small { display: none; }
   .fc-head .fc-key { display: flex; flex-wrap: nowrap; gap: 12px; font-size: 0.76rem; white-space: nowrap; align-items: center; }

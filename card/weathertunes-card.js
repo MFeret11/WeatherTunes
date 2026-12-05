@@ -16,7 +16,7 @@
 // Home Assistant's never meet, and a change in Home Assistant's frontend has very
 // little here to break. Everything runs in the browser.
 //
-// Privacy: the home's coordinates are rounded to 0.1° (about 10 km) before they
+// Privacy: the home's coordinates are rounded to 0.1° (about 11 km) before they
 // leave this file, and go only to the weather service (Open-Meteo), as on the site.
 
 const VERSION = "__VERSION__"; // stamped by tools/build_card.py

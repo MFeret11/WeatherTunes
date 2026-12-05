@@ -7,7 +7,7 @@ import { compose } from "./compose.js";
 import { hourLabel, formatTemp, formatSpeed, aqiCategory, uvCategory } from "./util.js";
 import { describe } from "./describe.js";
 import { Player, SAMPLE_RATE } from "./stream.js";
-import { cueTimes } from "./engine.js";
+import { cueTimes, songSeconds } from "./engine.js";
 import { toWav, wavName } from "./wav.js";
 import { dateAt, songKey, usable, loadSong, saveSong } from "./songcache.js";
 import { weatherIcon, tempColor } from "./icons.js";
@@ -196,9 +196,13 @@ function render() {
   const m = score.meta;
   const mv = suite?.movements[suite.index];
   $("place-kind").textContent = mv ? `Season suite · ${suite.index + 1} of ${suite.movements.length}` : KIND_LABELS[current.kind];
-  $("place-name").textContent = m.name;
+  // "New Orleans, United States": the town large, the rest smaller (its own line on a phone).
+  const [town, ...where] = m.name.split(", ");
+  const part = (cls, text) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
+  $("place-name").replaceChildren(town, ...(where.length ? [part("pn-sep", ", "), part("pn-rest", where.join(", "))] : []));
   const date = new Date(`${m.date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
   $("units").textContent = units === "us" ? "Show °C" : "Show °F";
+  idleLine();
 
   // High, low and the wettest hour, for the header line.
   const hiI = forecast.hours.reduce((b, h, i, a) => (h.temp > a[b].temp ? i : b), 0);
@@ -342,7 +346,9 @@ function renderHours() {
   // Rain labels: one at the start of each peak (a steady 100% all day gets one label), wettest first.
   const pops = hours.map((h) => h.pop);
   const dry = Math.max(...pops) < 10;
-  const peaks = pops.map((p, i) => i).filter((i) => pops[i] >= 20 && (i === 0 || pops[i] > pops[i - 1]) && (i === 23 || pops[i] >= pops[i + 1]));
+  // Label the peaks of 20% or more; on a day that never gets there, still label its wettest hour.
+  const labelFrom = Math.max(10, Math.min(20, Math.max(...pops)));
+  const peaks = pops.map((p, i) => i).filter((i) => pops[i] >= labelFrom && (i === 0 || pops[i] > pops[i - 1]) && (i === 23 || pops[i] >= pops[i + 1]));
   const rLabels = spaced(peaks.sort((a, b) => pops[b] - pops[a]), 4);
 
   // The line: x is the column centre (0–24), y is 0 (hot) to 100 (cold); runs edge to edge.
@@ -732,7 +738,10 @@ function onEvent(type) {
   f.classList.add("on");
 }
 
+let shownBar = null; // the hour the song is on, for putting the line back after a wait
 function highlight(bar) {
+  shownBar = bar;
+  $("nowhour").classList.remove("note", "idle"); // the song needs the line now
   // The widget's chart has no hour columns: a line follows the song instead.
   const now = WIDGET && $("hours").querySelector(".wh-now");
   if (now) {
@@ -794,6 +803,21 @@ function setPlayState(on) {
   document.querySelector(".player").classList.toggle("playing", on);
   showWait(on && player.isWaiting);
   kitchenIdle();
+  idleLine();
+}
+
+/**
+ * Before Play (on the site), the line under the buttons says how long the song is, so a
+ * first-time visitor knows what they're about to hear. It's the line the song uses later.
+ */
+function idleLine() {
+  if (KITCHEN) return;
+  const line = $("nowhour");
+  if (playing || line.classList.contains("note")) return line.classList.remove("idle");
+  const secs = score && !suite ? Math.round(songSeconds(score)) : 0;
+  const m = Math.floor(secs / 60), sec = secs % 60;
+  line.textContent = secs ? `A song of ${m ? `${m} min ` : ""}${sec ? `${sec} s` : ""}`.trim() + ", one bar for each hour" : "";
+  line.classList.toggle("idle", secs > 0);
 }
 
 // While a song gets ready (or catches up mid-song), the button counts down and fills
@@ -819,22 +843,34 @@ function composingLabel() {
   const waited = Math.floor(player.waitInfo()?.waited ?? 0);
   return !window.isSecureContext && waited >= 3 ? `${word} ${waited} s so far` : word;
 }
-/** What the Play button says while it waits. */
+/**
+ * What the Play button says while it waits. On the site it just says Stop (its fill shows
+ * the progress) and the countdown goes on the line below, so the buttons never move.
+ */
 function playWaitLabel() {
   const label = waitLabel();
-  return IN_CARD ? composingLabel() : label;
+  return IN_CARD ? composingLabel() : KITCHEN ? label : "Stop";
 }
 function showWait(on) {
   playBtn.classList.toggle("preparing", on);
   clearInterval(waitTimer);
   $("composing").hidden = !on;
-  if (!on) { playBtn.style.removeProperty("--prep"); shownSecs = null; return; }
+  if (!on) {
+    playBtn.style.removeProperty("--prep");
+    shownSecs = null;
+    if (!KITCHEN) highlight(playing ? shownBar : null); // back from the countdown to the hour
+    return;
+  }
   const tick = () => {
     const info = player.waitInfo();
     if (info?.fraction != null) playBtn.style.setProperty("--prep", info.fraction.toFixed(3));
     else playBtn.style.removeProperty("--prep");
     playBtn.querySelector("span").textContent = playWaitLabel();
     $("composing").textContent = composingLabel();
+    if (!KITCHEN) {
+      $("nowhour").classList.remove("idle", "note");
+      $("nowhour").textContent = composingLabel();
+    }
   };
   tick();
   waitTimer = setInterval(tick, 250);
@@ -856,7 +892,25 @@ retroBtn.addEventListener("click", () => {
   store.set("wt:retro", retro);
   retroBtn.setAttribute("aria-pressed", String(retro));
   player.update(retro, muted);
+  // The button's tooltip never shows on a phone, so say what it did.
+  lineNote(retro ? "32-bit on: simpler instruments, quicker to start" : "32-bit off: full instruments");
 });
+
+/** A short note on the line under the buttons (the site only), until the song needs the line. */
+let noteTimer = null;
+function lineNote(text) {
+  if (KITCHEN) return;
+  const line = $("nowhour");
+  clearTimeout(noteTimer);
+  line.textContent = text;
+  line.classList.add("note");
+  line.classList.remove("idle");
+  noteTimer = setTimeout(() => {
+    line.classList.remove("note");
+    if (!playing) line.textContent = "";
+    idleLine();
+  }, 5000);
+}
 
 // ---- Download: save the song as a WAV, as it sounds now
 // (32-bit mode carries over). It reuses the render Play made, if nothing's changed.

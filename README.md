@@ -57,7 +57,7 @@ Browsers only let a song start before it's finished over `https://`. If you reac
 
 ### Privacy
 
-Your home's coordinates are rounded to 0.1° (about 10 km) before they leave the card, and go only to [Open-Meteo](https://open-meteo.com/), for the forecast, air quality and the past 30 years of the same weeks. The card also asks NOAA for aurora activity and Nager.Date for public holidays, and those see at most your country. Its fonts and code are all installed with it, so it loads nothing from anywhere else, and everything it keeps stays in your browser.
+Your home's coordinates are rounded to 0.1° (about 11 km) before they leave the card, and go only to [Open-Meteo](https://open-meteo.com/), for the forecast, air quality and the past 30 years of the same weeks. The card also asks NOAA for aurora activity and Nager.Date for public holidays, and those see at most your country. Its fonts and code are all installed with it, so it loads nothing from anywhere else, and everything it keeps stays in your browser.
 
 ### Support
 
