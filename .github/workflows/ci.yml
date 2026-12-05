@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_call: # the Release workflow runs these first, so a broken tag never ships
 
 permissions:
   contents: read

@@ -28,18 +28,25 @@ It needs Home Assistant 2026.11 or newer, and installs from the Marketplace (cal
 
 ### Options
 
-All three are optional, and all are in the card's visual editor, so there's no YAML to write.
+All are optional, and all but `data` are in the card's visual editor.
 
 | Option | What it does |
 |---|---|
 | `layout` | `full` (the default): the cover, a Play button and the hour-by-hour chart. `compact`: the cover and a small chart; tap anywhere to play. |
-| `city` | Another place instead of your home, for example `Oslo`. The first match in Open-Meteo's place search is used. |
-| `data` | Advanced, usually left empty: a folder on your Home Assistant server holding today's song made ahead of time by `tools/kitchen_render.py`, such as `/local/weathertunes/cache/`. |
+| `city` | Another place instead of your home, for example `Oslo`. If several places share the name, add the country or region after a comma: `Paris, Texas`, `Paris, FR`. Without one, the first match in Open-Meteo's place search is used. |
+| `zone` | One of your zones instead, such as `zone.work`. Wins over `city`. |
+| `units` | `auto` (the default) follows Home Assistant's temperature unit; `metric` or `us` to choose. |
+| `theme` | `auto` (the default) follows the dashboard's light or dark mode; `light` or `dark` to fix it. |
+| `colors` | `home_assistant` (the default) uses your theme's main colour for the Play button; `weathertunes` keeps the card's own purple. |
+| `sound` | `auto` (the default) uses 32-bit sound on touch screens; `full` or `32bit` to choose. 32-bit uses simpler instruments, so the song is ready sooner. |
+| `hide_numbers` | `true` shows the compact chart without temperatures or rain chances, for a dashboard that already shows a forecast. |
+| `data` | Advanced, YAML only, usually left out: a folder on your Home Assistant server holding today's song made ahead of time by `tools/kitchen_render.py`, such as `/local/weathertunes/cache/`. |
 
 ```yaml
 type: custom:weathertunes-card
 layout: compact
-city: Reykjavik
+city: Paris, Texas
+hide_numbers: true
 ```
 
 ### What to expect

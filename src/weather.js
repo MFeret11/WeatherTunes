@@ -313,11 +313,32 @@ export async function searchPlaces(query, { fetchFn = fetch, count = 6 } = {}) {
     return {
       name: r.country ? `${r.name}, ${r.country}` : r.name,
       label: parts.join(", "),
+      region: r.admin1 || null,
+      country: r.country || null,
       lat: roundCoord(r.latitude),
       lon: roundCoord(r.longitude),
       cc: r.country_code || null,
     };
   });
+}
+
+/**
+ * One place from a name, for a dashboard card's city option. "Paris" is the first match;
+ * "Paris, Texas", "Paris, FR" or "Portland, Oregon" pick among the matches by the part after
+ * the comma (a country code, or the start of the country or region name). Null if none fits.
+ */
+export async function findPlace(text, { fetchFn = fetch } = {}) {
+  const [name, ...rest] = String(text || "").split(",");
+  const within = rest.join(",").trim().toLowerCase();
+  const found = await searchPlaces(name, { fetchFn, count: within ? 20 : 1 });
+  if (!within) return found[0] ?? null;
+  const fits = (p) => (p.cc || "").toLowerCase() === within
+    || [p.region, p.country].some((x) => (x || "").toLowerCase().startsWith(within));
+  const hit = found.find(fits);
+  if (!hit) return null;
+  // Name it the way it was asked for when the region told it apart: "Paris, Texas".
+  const byRegion = hit.region && hit.region.toLowerCase().startsWith(within) && hit.region !== hit.country;
+  return byRegion ? { ...hit, name: `${hit.label.split(", ")[0]}, ${hit.region}` } : hit;
 }
 
 // "Song of the day" before someone picks a place: one city per day, in turn.

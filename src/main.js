@@ -2,7 +2,7 @@
 // city or a sample day), get today's forecast, play it, explain it.
 // Or hear the place's year: the Season suite plays a typical day from each season.
 
-import { normalizeForecast, fetchForecast, searchPlaces, openingPlace, randomPlace, roundCoord } from "./weather.js";
+import { normalizeForecast, fetchForecast, searchPlaces, findPlace, openingPlace, randomPlace, roundCoord } from "./weather.js";
 import { compose } from "./compose.js";
 import { hourLabel, formatTemp, formatSpeed, aqiCategory, uvCategory } from "./util.js";
 import { describe } from "./describe.js";
@@ -846,7 +846,10 @@ playBtn.addEventListener("click", () => (playing ? stop() : play()));
 // On by default for touch screens, remembered once chosen. Switching mid-song is heard
 // a moment later, once the rest of the song has rendered the new way.
 const retroBtn = $("retro");
-let retro = store.get("wt:retro") ?? matchMedia("(pointer: coarse)").matches;
+// A dashboard card can choose the starting sound (&sound=full|32bit, kitchen mode only).
+const askedSound = KITCHEN ? new URLSearchParams(location.search).get("sound") : null;
+let retro = askedSound === "32bit" ? true : askedSound === "full" ? false
+  : store.get("wt:retro") ?? matchMedia("(pointer: coarse)").matches;
 retroBtn.setAttribute("aria-pressed", String(retro));
 retroBtn.addEventListener("click", () => {
   retro = !retro;
@@ -1193,7 +1196,7 @@ async function kitchenPlace() {
     const key = `wt:city:${city.toLowerCase()}`;
     const hit = store.get(key);
     if (hit && Number.isFinite(hit.lat) && Number.isFinite(hit.lon)) return hit;
-    const [first] = await searchPlaces(city, { count: 1 });
+    const first = await findPlace(city);
     if (!first) throw new Error(`no place called ${city}`);
     const place = { name: first.name, lat: first.lat, lon: first.lon, cc: first.cc ?? null };
     store.set(key, place);

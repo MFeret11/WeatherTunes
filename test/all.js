@@ -8,4 +8,5 @@ import "./seasons.test.js";
 import "./rare.test.js";
 import "./vinyl.test.js";
 import "./songcache.test.js";
+import "./card.test.js";
 await run();

@@ -8,10 +8,14 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: write # for the release; the tests only read
 
 jobs:
+  tests:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

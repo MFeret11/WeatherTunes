@@ -33,6 +33,23 @@
 			}
 			document.documentElement.dataset.theme = t;
 		})();
+		// A dashboard card can bring its theme's colours: &accent= (the main colour) and
+		// &onaccent= (text on it), kitchen mode only. The card also calls wtSetAccent()
+		// when the dashboard's theme changes, so a playing song isn't cut off by a reload.
+		window.wtSetAccent = function (accent, onAccent) {
+			var ok = function (c) { return typeof c === "string" && /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%\/a-z-]+\))$/i.test(c.trim()); };
+			var s = document.documentElement.style;
+			var set = function (name, value) { value ? s.setProperty(name, value) : s.removeProperty(name); };
+			var a = ok(accent) ? accent.trim() : null;
+			set("--accent", a);
+			set("--accent-soft", a && "color-mix(in srgb, " + a + " 12%, transparent)");
+			set("--on-accent", a && ok(onAccent) ? onAccent.trim() : null);
+		};
+		(function () {
+			if (!/[?&]kitchen(&|=|$)/.test(location.search)) return;
+			var q = new URLSearchParams(location.search);
+			if (q.get("accent")) window.wtSetAccent(q.get("accent"), q.get("onaccent"));
+		})();
 	</script>
 	<!-- The forecast is the first thing the page waits for: open the connection while the scripts load. -->
 	<link rel="preconnect" href="https://api.open-meteo.com" crossorigin>

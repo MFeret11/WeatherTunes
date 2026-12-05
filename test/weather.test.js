@@ -1,5 +1,5 @@
 import { test, assert, equal } from "./harness.js";
-import { openingPlace, forecastUrl, todayOnly, fetchForecast, fetchExtras, searchPlaces, featuredPlace, randomPlace, RANDOM_CITIES, roundCoord, FEATURED, normalizeForecast, dewPoint, feelsLike } from "../src/weather.js";
+import { openingPlace, forecastUrl, todayOnly, fetchForecast, fetchExtras, searchPlaces, findPlace, featuredPlace, randomPlace, RANDOM_CITIES, roundCoord, FEATURED, normalizeForecast, dewPoint, feelsLike } from "../src/weather.js";
 
 const sample = await (await fetch("../samples/kyoto-spring.json")).json();
 
@@ -78,11 +78,27 @@ test("searchPlaces builds readable labels and rounded coordinates", async () => 
   const f = fakeFetch(() => ({ body }));
   const r = await searchPlaces("  paris ", { fetchFn: f });
   equal(r.map((p) => p.label), ["Paris, Île-de-France, France", "Paris, Texas, United States", "Singapore"]);
-  equal(r[0], { name: "Paris, France", label: "Paris, Île-de-France, France", lat: 48.9, lon: 2.3, cc: "FR" });
+  equal(r[0], { name: "Paris, France", label: "Paris, Île-de-France, France", region: "Île-de-France", country: "France", lat: 48.9, lon: 2.3, cc: "FR" });
   equal(new URL(f.calls[0]).searchParams.get("name"), "paris");
   equal(await searchPlaces("p", { fetchFn: f }), [], "one letter doesn't search");
   equal(f.calls.length, 1);
   equal(await searchPlaces("zzzz", { fetchFn: fakeFetch(() => ({ body: {} })) }), [], "no results");
+});
+
+test("findPlace picks among same-named places by what follows the comma", async () => {
+  const body = { results: [
+    { name: "Paris", admin1: "Île-de-France", country: "France", country_code: "FR", latitude: 48.85, longitude: 2.35 },
+    { name: "Paris", admin1: "Texas", country: "United States", country_code: "US", latitude: 33.66, longitude: -95.56 },
+  ] };
+  const f = fakeFetch(() => ({ body }));
+  equal((await findPlace("Paris", { fetchFn: f })).region, "Île-de-France", "no comma: the first match");
+  equal(new URL(f.calls[0]).searchParams.get("count"), "1");
+  equal((await findPlace("Paris, Texas", { fetchFn: f })).name, "Paris, Texas", "named by its region");
+  equal((await findPlace("Paris, FR", { fetchFn: f })).name, "Paris, France", "named by its country");
+  equal(new URL(f.calls[1]).searchParams.get("name"), "Paris", "only the name is searched");
+  equal((await findPlace("Paris, us", { fetchFn: f })).region, "Texas", "a country code");
+  equal((await findPlace("paris, united", { fetchFn: f })).region, "Texas", "the start of a country name");
+  equal(await findPlace("Paris, Kentucky", { fetchFn: f }), null, "nothing fits: no guess");
 });
 
 test("featured city changes daily and cycles through the list", () => {

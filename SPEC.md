@@ -360,7 +360,7 @@ Anyone running Home Assistant installs WeatherTunes from the Marketplace, adds a
 5. Use the pre-rendered song when one exists: a `data:` option points at `/local/weathertunes/cache/`, so this house keeps its 5 AM render and everyone else renders in the browser.
 
 **The card:**
-- Options: `layout`, `city`, `prerender` (if it's built), `data`, plus a visual editor (`getConfigForm`) so nobody has to write YAML.
+- Options: `layout`, `city` ("Paris, Texas" picks among same-named places), `zone`, `units`, `theme`, `colors` (the dashboard theme's main colour by default), `sound`, `hide_numbers`, `prerender` (if it's built), and `data` (YAML only), plus a visual editor (`getConfigForm`) so nobody has to write YAML.
 - Sizes for both dashboard layouts (`getCardSize`, `getGridOptions` for sections), 8 rows for `full` (at least 7) and 3 for `compact`.
 - `full` is the site's player: the record, the place, Play and the hour-by-hour chart, which fills the height that's left. The weather in words joins in on a wide card. Place search, Download, 32-bit and the season suite stay on the site.
 - In `full`, tapping the cover opens the liner notes over the whole dashboard. The iframe's box is a popover, so it can cover the page without being moved, which would reload it and stop the song. (Done 2026-11-29.)
