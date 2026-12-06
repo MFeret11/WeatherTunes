@@ -75,22 +75,35 @@ const region = (navigator.language || "").split("-")[1];
 const askedUnits = KITCHEN ? new URLSearchParams(location.search).get("units") : null;
 let units = (["us", "metric"].includes(askedUnits) && askedUnits) || store.get("wt:units") || (["US", "LR", "MM"].includes(region) ? "us" : "metric");
 
-// ---- Header: the Movie mode switch, same as mferet.com (same saved setting) ----
+// ---- Header: the lights fader, same as mferet.com (same saved "lights" and "theme") ----
+// mferet.com dims smoothly; this page has only light and dark, so it switches at 50.
 
 {
   const root = document.documentElement;
-  const btn = document.querySelector(".lights");
-  const sync = () => {
-    const dark = root.dataset.theme === "dark";
-    btn.setAttribute("aria-pressed", String(dark));
-    btn.title = dark ? "Lights up (Daily Driver)" : "Movie mode: dim the lights";
+  const input = document.querySelector(".lights input");
+  const label = document.querySelector(".lights-label");
+  const describe = (v) => (v === 0 ? "Movie mode" : `Lights ${v}%`);
+  const show = (v) => {
+    input.value = v;
+    input.setAttribute("aria-valuetext", describe(v));
+    label.textContent = describe(v);
   };
-  btn.addEventListener("click", () => {
-    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-    try { localStorage.setItem("theme", root.dataset.theme); } catch { /* private mode */ }
-    sync();
+  let level = root.dataset.theme === "dark" ? 0 : 100;
+  try {
+    const saved = localStorage.getItem("lights");
+    // Use the saved level only if it agrees with the theme this page opened in (kitchen mode can override it).
+    if (saved !== null && !isNaN(+saved) && (+saved < 50) === (root.dataset.theme === "dark")) level = +saved;
+  } catch { /* private mode */ }
+  input.addEventListener("input", () => {
+    const v = +input.value;
+    root.dataset.theme = v < 50 ? "dark" : "light";
+    show(v);
+    try {
+      localStorage.setItem("lights", String(v));
+      localStorage.setItem("theme", root.dataset.theme);
+    } catch { /* private mode */ }
   });
-  sync();
+  show(level);
 }
 
 // iPhones and iPads mute web audio in silent mode; only they need the tip.
