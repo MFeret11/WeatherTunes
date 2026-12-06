@@ -68,3 +68,8 @@ export function aqiCategory(v) {
 export function uvCategory(v) {
   return v < 3 ? "low" : v < 6 ? "moderate" : v < 8 ? "high" : v < 11 ? "very high" : "extreme";
 }
+
+/** "rain" -> "Rain". */
+export const cap = (t) => t[0].toUpperCase() + t.slice(1);
+/** Text made safe to put in HTML. */
+export const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

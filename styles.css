@@ -1,23 +1,23 @@
 /* ---------- Theme tokens (shared with mferet.com) ---------- */
 :root {
-  --bg: #f6f2ea;
-  --surface: #ffffff;
-  --surface-2: #efe9df;
-  --text: #1c1a24;
-  --muted: #5c5869;
-  --border: #e3dcd0;
-  --accent: #5b2fd6;
+  --bg: #eef1f2;
+  --surface: #fbfcfc;
+  --surface-2: #e2e7e9;
+  --text: #15191c;
+  --muted: #4f5960;
+  --border: #cdd5d9;
+  --accent: #0a7428;
   --accent-2: #0277bd;
-  --accent-soft: rgba(91, 47, 214, 0.1);
+  --accent-soft: rgba(10, 116, 40, 0.1);
   --on-accent: #fff; /* text on the accent */
-  --glow: 0 1px 2px rgba(28, 26, 36, 0.06), 0 8px 24px rgba(28, 26, 36, 0.06);
+  --glow: 0 1px 2px rgba(21, 25, 28, 0.06), 0 8px 24px rgba(21, 25, 28, 0.06);
   --sun: #f2a516;
   --rain: #2f8fd6;
-  --night: rgba(28, 26, 36, 0.06);
-  --moon: #8c86a8;
+  --night: rgba(21, 25, 28, 0.06);
+  --moon: #8a95a0;
   --cloud-fill: #ffffff;
-  --cloud-dark: #8a8698;
-  --cloud-edge: #b9b3c6;
+  --cloud-dark: #87919a;
+  --cloud-edge: #b5bec5;
   --snow: #ffffff;
   --flake: #5b8fca;
   --bolt: #f2b416;
@@ -28,32 +28,35 @@
   --ph-peak: #c2413a;
   --ph-release: #2aa198;
   --radius: 14px;
-  --font-display: "Space Grotesk", system-ui, sans-serif;
-  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Same type as mferet.com: Bricolage Grotesque for headings and controls,
+     Newsreader for the sentences you read. */
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-body: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-prose: "Newsreader", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0c0a12;
-    --surface: #16131e;
-    --surface-2: #1e1a29;
-    --text: #ece9f5;
-    --muted: #a6a1b8;
-    --border: #2b2639;
-    --accent: #a78bfa;
+    --bg: #0d1013;
+    --surface: #161a1f;
+    --surface-2: #1e242a;
+    --text: #e7ebee;
+    --muted: #9ba5ad;
+    --border: #2a3138;
+    --accent: #2ccb4c;
     --accent-2: #4fc3f7;
-    --accent-soft: rgba(167, 139, 250, 0.12);
-    --on-accent: #0c0a12;
-    --glow: 0 0 0 1px rgba(167, 139, 250, 0.08), 0 0 36px rgba(124, 77, 255, 0.18);
+    --accent-soft: rgba(44, 203, 76, 0.12);
+    --on-accent: #0d1013;
+    --glow: 0 0 0 1px rgba(255, 255, 255, 0.04);
     --sun: #ffc24a;
     --rain: #4fc3f7;
     --night: rgba(0, 0, 0, 0.25);
-    --moon: #d8d2f0;
-    --cloud-fill: #4a4560;
-    --cloud-dark: #2a2638;
-    --cloud-edge: #6d6788;
+    --moon: #d6dde3;
+    --cloud-fill: #434c55;
+    --cloud-dark: #262c33;
+    --cloud-edge: #68737d;
     --snow: #eef6ff;
     --flake: #eef6ff;
     --bolt: #ffd23f;
@@ -68,24 +71,24 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #0c0a12;
-  --surface: #16131e;
-  --surface-2: #1e1a29;
-  --text: #ece9f5;
-  --muted: #a6a1b8;
-  --border: #2b2639;
-  --accent: #a78bfa;
+  --bg: #0d1013;
+  --surface: #161a1f;
+  --surface-2: #1e242a;
+  --text: #e7ebee;
+  --muted: #9ba5ad;
+  --border: #2a3138;
+  --accent: #2ccb4c;
   --accent-2: #4fc3f7;
-  --accent-soft: rgba(167, 139, 250, 0.12);
-  --on-accent: #0c0a12;
-  --glow: 0 0 0 1px rgba(167, 139, 250, 0.08), 0 0 36px rgba(124, 77, 255, 0.18);
+  --accent-soft: rgba(44, 203, 76, 0.12);
+  --on-accent: #0d1013;
+  --glow: 0 0 0 1px rgba(255, 255, 255, 0.04);
   --sun: #ffc24a;
   --rain: #4fc3f7;
   --night: rgba(0, 0, 0, 0.25);
-  --moon: #d8d2f0;
-  --cloud-fill: #4a4560;
-  --cloud-dark: #2a2638;
-  --cloud-edge: #6d6788;
+  --moon: #d6dde3;
+  --cloud-fill: #434c55;
+  --cloud-dark: #262c33;
+  --cloud-edge: #68737d;
   --snow: #eef6ff;
   --flake: #eef6ff;
   --bolt: #ffd23f;
@@ -108,7 +111,7 @@ body {
   font: 16px/1.65 var(--font-body);
 }
 a { color: var(--accent); text-underline-offset: 3px; }
-a:hover { color: var(--accent-2); }
+a:hover { color: color-mix(in oklab, var(--accent) 75%, var(--text)); }
 h1, h2 { font-family: var(--font-display); line-height: 1.15; letter-spacing: -0.01em; margin: 0 0 0.5em; }
 h1 { font-size: clamp(2.2rem, 5.5vw, 3.4rem); font-weight: 700; letter-spacing: -0.02em; }
 h2 { font-size: 1.3rem; font-weight: 700; }
@@ -207,7 +210,7 @@ main.wrap > .card { margin: 10px 0; }
   .has-menu .brand span { display: none; }
 }
 
-.lede { color: var(--muted); max-width: 60ch; font-size: 1.1rem; margin: 0; }
+.lede { color: var(--muted); max-width: 60ch; font: 1.2rem/1.55 var(--font-prose); margin: 0; }
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -768,7 +771,7 @@ button.cover:hover::after, button.cover:focus-visible::after { opacity: 1; trans
   .now-info > .change-top { display: block; grid-column: 2; grid-row: 1; min-height: 0; padding: 0 4px; }
   .change-row { display: none; }
 }
-.desc { margin: 16px 0 0; max-width: 62ch; line-height: 1.55; font-size: 0.95rem; }
+.desc { margin: 16px 0 0; max-width: 62ch; font: 1.08rem/1.55 var(--font-prose); }
 .desc:empty { display: none; }
 .desc p { margin: 0; }
 /* Folded text: the rest and its "More" button. The weather paragraph only folds on phones. */
