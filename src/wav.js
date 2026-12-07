@@ -39,3 +39,20 @@ export function wavName(place, date) {
   const clean = (s) => String(s ?? "").replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
   return [`WeatherTunes`, clean(place.split(",")[0]), clean(date)].filter(Boolean).join(" - ") + ".wav";
 }
+
+/** Songs one after another, each starting `overlap` seconds before the last one ends. */
+export function joinAudio(parts, overlap) {
+  const sr = parts[0].sampleRate;
+  const step = Math.round(overlap * sr);
+  const length = parts.reduce((n, p) => n + p.length, 0) - step * (parts.length - 1);
+  const ch = [new Float32Array(length), new Float32Array(length)];
+  let at = 0;
+  for (const p of parts) {
+    for (let c = 0; c < 2; c++) {
+      const src = p.getChannelData(c);
+      for (let i = 0; i < src.length; i++) ch[c][at + i] += src[i];
+    }
+    at += p.length - step;
+  }
+  return { numberOfChannels: 2, sampleRate: sr, length, getChannelData: (c) => ch[c] };
+}

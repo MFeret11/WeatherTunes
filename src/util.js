@@ -55,6 +55,10 @@ export function hourLabel(h) {
 export function formatTemp(c, units) {
   return units === "us" ? `${Math.round((c * 9) / 5 + 32)}\u00a0°F` : `${Math.round(c * 10) / 10}\u00a0°C`;
 }
+/** A temperature to the whole degree, for headlines: "21\u00a0°C" or "70\u00a0°F". */
+export function wholeTemp(c, units) {
+  return units === "us" ? `${Math.round((c * 9) / 5 + 32)}\u00a0°F` : `${Math.round(c)}\u00a0°C`;
+}
 export function formatSpeed(kmh, units) {
   return units === "us" ? `${Math.round(kmh / 1.609)}\u00a0mph` : `${Math.round(kmh)}\u00a0km/h`;
 }

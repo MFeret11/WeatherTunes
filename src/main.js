@@ -4,11 +4,11 @@
 
 import { normalizeForecast, fetchForecast, searchPlaces, findPlace, openingPlace, randomPlace, roundCoord } from "./weather.js";
 import { compose } from "./compose.js";
-import { hourLabel, cap, esc } from "./util.js";
+import { hourLabel, cap, esc, wholeTemp } from "./util.js";
 import { describe } from "./describe.js";
 import { Player, SAMPLE_RATE } from "./stream.js";
 import { songSeconds } from "./engine.js";
-import { toWav, wavName } from "./wav.js";
+import { toWav, wavName, joinAudio } from "./wav.js";
 import { dateAt, songKey, usable, loadSong, saveSong } from "./songcache.js";
 import { weatherIcon, tempColor } from "./icons.js";
 import { coverArt, showFlags } from "./cover.js";
@@ -17,6 +17,9 @@ import { CODES, SUITE } from "./mapping.js";
 import { fetchSuite } from "./seasons.js";
 import { renderHours } from "./hours.js";
 import { sleeveBackHtml } from "./sleeve.js";
+import { setUpLights, setUpMenu } from "./header.js";
+import { fold, seasonWord, longDate, suiteNotes } from "./text.js";
+import { chipsHtml } from "./chips.js";
 
 const SAMPLES = [
   ["phoenix-heat", "Phoenix · hot and clear"],
@@ -43,6 +46,7 @@ const KIND_LABELS = {
 
 const $ = (id) => document.getElementById(id);
 const playBtn = $("play");
+const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -76,37 +80,6 @@ const region = (navigator.language || "").split("-")[1];
 // A dashboard card says which units its house uses (&units=us|metric, kitchen mode only).
 const askedUnits = KITCHEN ? new URLSearchParams(location.search).get("units") : null;
 let units = (["us", "metric"].includes(askedUnits) && askedUnits) || store.get("wt:units") || (["US", "LR", "MM"].includes(region) ? "us" : "metric");
-
-// ---- Header: the lights fader, same as mferet.com (same saved "lights" and "theme") ----
-// mferet.com dims smoothly; this page has only light and dark, so it switches at 50.
-
-{
-  const root = document.documentElement;
-  const input = document.querySelector(".lights input");
-  const label = document.querySelector(".lights-label");
-  const describe = (v) => (v === 0 ? "Movie mode" : `Lights ${v}%`);
-  const show = (v) => {
-    input.value = v;
-    input.setAttribute("aria-valuetext", describe(v));
-    label.textContent = describe(v);
-  };
-  let level = root.dataset.theme === "dark" ? 0 : 100;
-  try {
-    const saved = localStorage.getItem("lights");
-    // Use the saved level only if it agrees with the theme this page opened in (kitchen mode can override it).
-    if (saved !== null && !isNaN(+saved) && (+saved < 50) === (root.dataset.theme === "dark")) level = +saved;
-  } catch { /* private mode */ }
-  input.addEventListener("input", () => {
-    const v = +input.value;
-    root.dataset.theme = v < 50 ? "dark" : "light";
-    show(v);
-    try {
-      localStorage.setItem("lights", String(v));
-      localStorage.setItem("theme", root.dataset.theme);
-    } catch { /* private mode */ }
-  });
-  show(level);
-}
 
 // iPhones and iPads mute web audio in silent mode; only they need the tip.
 const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -175,8 +148,7 @@ async function choose({ kind, place, sample, reveal = false, storage }) {
   rememberAndLink();
   // The finder sits below the player, so bring the new song into view if it's scrolled off.
   if (reveal && document.querySelector(".player").getBoundingClientRect().top < 0) {
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.querySelector(".player").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    document.querySelector(".player").scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" });
   }
   playBtn.disabled = false;
   dlBtn.disabled = !!rendering;
@@ -225,7 +197,7 @@ function render() {
   const wetI = forecast.hours.reduce((b, h, i, a) => (h.pop > a[b].pop ? i : b), 0);
   const wet = forecast.hours[wetI].pop;
   // The header line is the weather; the music theory lives in the liner notes.
-  const whole = (c) => (units === "us" ? `${Math.round((c * 9) / 5 + 32)}\u00a0°F` : `${Math.round(c)}\u00a0°C`);
+  const whole = (c) => wholeTemp(c, units);
   const wetWord = weatherIcon(forecast.hours[wetI].code, 1).label === "Snow" ? "Snow" : "Rain";
   const wetText = wet >= 10 ? `${wetWord}\u00a0${wet}%` : "Dry";
   const full = (mv ? `Typical ${seasonWord(mv.season)} day · ` : "") + `${date} · High\u00a0${whole(forecast.hours[hiI].temp)} · Low\u00a0${whole(forecast.hours[loI].temp)} · ${wetText}`;
@@ -248,42 +220,10 @@ function render() {
 
   renderHours($("hours"), { forecast, score, units, widget: WIDGET, noNumbers: NO_NUMBERS });
   fold($("desc"), [describe(forecast, units)], 1);
-  renderChips();
-}
-
-// ---- Also today: the sky's rarer events, as small chips (the moon, air and UV are on the sleeve) ----
-
-const CHIP = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
-const CHIP_ICONS = {
-  eclipse: CHIP('<circle cx="12" cy="12" r="7" fill="#b5503c"/><path d="M5 12a7 7 0 0 1 7-7" stroke="currentColor" stroke-width="1.6" fill="none"/>'),
-  aurora: CHIP('<path d="M3 16c3-6 5-6 7-2s4 4 6-1 4-5 5-4" stroke="#3fbf7f" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M3 20c3-4 6-4 9-1s6 1 9-2" stroke="#7a6cf0" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".7"/>'),
-  meteor: CHIP('<path d="M4 4l11 11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".55"/><circle cx="16.5" cy="16.5" r="3" fill="var(--sun)"/>'),
-  season: CHIP('<path d="M4 18h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M7 18a5 5 0 0 1 10 0" fill="var(--sun)"/><path d="M12 6v3M6 9.5l1.6 1.6M18 9.5l-1.6 1.6" stroke="var(--sun)" stroke-width="1.6" stroke-linecap="round"/>'),
-  holiday: CHIP('<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" fill="var(--sun)"/>'),
-  snow: CHIP('<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" stroke="var(--accent-2)" stroke-width="1.6" stroke-linecap="round"/>'),
-  frost: CHIP('<path d="M12 4v16M5 8l14 8M5 16l14-8" stroke="var(--accent-2)" stroke-width="1.3" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="var(--accent-2)"/>'),
-};
-
-function renderChips() {
-  const sk = score.meta.sky;
-  const chips = [];
-  const add = (icon, text, tone = "") => chips.push(`<li class="chip ${tone}">${icon}<span>${esc(text)}</span></li>`);
-  if (sk.eclipse) add(CHIP_ICONS.eclipse, `${sk.eclipse.type === "total" ? "Total" : "Partial"} lunar eclipse · ${hourLabel(sk.eclipse.hour)}`, "event");
-  const lights = forecast.lat >= 0 ? "Northern lights" : "Southern lights";
-  const auroraBars = sk.aurora.map((a, b) => (a >= 0.25 ? b : -1)).filter((b) => b >= 0);
-  if (auroraBars.length) add(CHIP_ICONS.aurora, `${lights} possible · Kp ${Math.round(sk.kpMax * 10) / 10}`, "event");
-  else if (sk.auroraReach.some((r, b) => r >= 0.25 && sk.dark[b] >= 0.9)) add(CHIP_ICONS.aurora, `${lights} in reach, but cloudy`);
-  if (sk.shower) add(CHIP_ICONS.meteor, `${sk.shower.name} meteor shower${sk.shower.peak ? " · peak" : ""}`, "event");
-  if (sk.season) add(CHIP_ICONS.season, `${sk.season.name} · ${hourLabel(sk.season.hour)}`, "event");
-  if (sk.holiday) add(CHIP_ICONS.holiday, sk.holiday.name, "event");
-  if (sk.snowCm >= 1) add(CHIP_ICONS.snow, `${units === "us" ? `${Math.round(sk.snowCm / 2.54)} in` : `${Math.round(sk.snowCm)} cm`} of snow on the ground`);
-  if (sk.firstFrost) add(CHIP_ICONS.frost, "First frost of the season", "event");
-  else if (sk.frostHours.length) add(CHIP_ICONS.frost, "Frost early");
-  $("extras").innerHTML = chips.join("");
+  $("extras").innerHTML = chipsHtml(score.meta.sky, forecast.lat, units);
 }
 
 const sleeve = $("sleeve");
-const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 // How long the front stays up before the sleeve turns itself over (ms).
 const SLEEVE_HOLD = 2600;
 let sleeveTimer = 0;
@@ -308,7 +248,7 @@ $("cover").addEventListener("click", () => {
   if (!score) return;
   cardNotes(true);
   sleeve.querySelector(".sleeve-front").innerHTML = coverArt(forecast, score.meta).replace(/id="cv-/g, 'id="sl-').replace(/url\(#cv-/g, "url(#sl-");
-  document.querySelector(".sleeve-back").innerHTML = sleeveBackHtml({ forecast, score, extraNotes: suite ? suiteNotes() : "" });
+  document.querySelector(".sleeve-back").innerHTML = sleeveBackHtml({ forecast, score, extraNotes: suite ? suiteNotes(suite, units) : "" });
   turnSleeve(false);
   sleeve.showModal();
   $("sleeve-close").focus();
@@ -336,56 +276,7 @@ sleeve.addEventListener("close", () => {
 // A click on the dimmed backdrop (outside the sleeve and its buttons) puts it down.
 sleeve.addEventListener("click", (e) => { if (e.target === sleeve) sleeve.close(); });
 
-// ---- Folded text: the first sentences, then "More" for the rest ------------------
-
-const sentences = (t) => t.split(/(?<=[.!?])\s+(?=[A-Z"“])/);
-
-/** Fill `el` with paragraphs, showing only the first `keep` sentences until "More" is pressed. */
-function fold(el, paragraphs, keep) {
-  const lead = sentences(paragraphs[0] ?? "");
-  const shown = lead.slice(0, keep).join(" ");
-  const rest = [lead.slice(keep).join(" "), ...paragraphs.slice(1)].filter(Boolean);
-  const box = document.createElement("div");
-  box.className = "fold";
-  box.innerHTML = `<p>${esc(shown)}${rest.length ? `<span class="fold-rest">${lead.length > keep ? " " + esc(lead.slice(keep).join(" ")) : ""}</span>` : ""}</p>` +
-    paragraphs.slice(1).map((t) => `<p class="fold-rest">${esc(t)}</p>`).join("") +
-    (rest.length ? `<button class="more" type="button" aria-expanded="false">More</button>` : "");
-  box.querySelector(".more")?.addEventListener("click", (e) => {
-    const open = box.classList.toggle("open");
-    e.currentTarget.setAttribute("aria-expanded", open);
-    e.currentTarget.textContent = open ? "Less" : "More";
-  });
-  el.replaceChildren(box);
-}
-
 // ---- Season suite ----------------------------------------------------------------
-
-/** A season's name inside a sentence: "summer", but months stay "Dec–Feb". */
-const seasonWord = (season) => (/^[A-Z][a-z]+$/.test(season.name) ? season.name.toLowerCase() : season.name);
-
-/** How often it rains or snows in a season, in words. */
-function wetWords(share) {
-  if (share < 0.08) return "it seldom rains or snows";
-  if (share >= 0.65) return "it rains or snows most days";
-  if (share >= 0.42) return "it rains or snows about every other day";
-  return `it rains or snows about one day in ${Math.round(1 / share)}`;
-}
-
-const longDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
-
-/** The suite's opening liner notes (HTML, for the back of the sleeve): what it is, then a line per season. */
-function suiteNotes() {
-  const mv = suite.movements;
-  const years = Math.min(...mv.map((x) => x.climate.years));
-  const town = suite.place.name.split(",")[0];
-  const around = (c) => (units === "us" ? `${Math.round((c * 9) / 5 + 32)}\u00a0°F` : `${Math.round(c)}\u00a0°C`);
-  const rows = mv.map((x, i) => {
-    const m = x.score.meta;
-    return `<li${i === suite.index ? ' class="on"' : ""}><b>${esc(x.season.name)}</b> <span>${esc(longDate(x.date))} · usually around ${around(x.climate.temp)}, and ${wetWords(x.climate.wetShare)} · ${esc(`${m.rootName} ${m.modeLabel}, ${m.bpm} BPM`)}</span></li>`;
-  }).join("");
-  return `<p class="suite-note">This is ${esc(town)}'s year in ${mv.length} movements. Each is a real day: the one closest to its season's usual temperature, cloud, rain and wind over the last ${years} years.</p>` +
-    `<ul class="suite-list">${rows}</ul>`;
-}
 
 /** The strip of movements under the title: one button per season, the current one marked. */
 function renderSuite() {
@@ -491,7 +382,7 @@ function skyAt(bar) {
 }
 
 function onEvent(type) {
-  if (type !== "thunder" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (type !== "thunder" || reduceMotion()) return;
   const f = document.querySelector(".sky .flash");
   f.classList.remove("on");
   void f.offsetWidth; // restart the animation
@@ -512,7 +403,7 @@ function highlight(bar) {
   if (bar == null) $("nowhour").textContent = "";
   else {
     const h = forecast.hours[bar];
-    $("nowhour").textContent = `${hourLabel(bar)} · ${weatherIcon(h.code, h.isDay).label} · ${units === "us" ? Math.round((h.temp * 9) / 5 + 32) + "\u00a0°F" : Math.round(h.temp) + "\u00a0°C"}`;
+    $("nowhour").textContent = `${hourLabel(bar)} · ${weatherIcon(h.code, h.isDay).label} · ${wholeTemp(h.temp, units)}`;
   }
   skyAt(bar);
 }
@@ -711,23 +602,6 @@ dlBtn.addEventListener("click", async () => {
   }
 });
 
-/** Songs one after another, each starting `overlap` seconds before the last one ends. */
-function joinAudio(parts, overlap) {
-  const sr = parts[0].sampleRate;
-  const step = Math.round(overlap * sr);
-  const length = parts.reduce((n, p) => n + p.length, 0) - step * (parts.length - 1);
-  const ch = [new Float32Array(length), new Float32Array(length)];
-  let at = 0;
-  for (const p of parts) {
-    for (let c = 0; c < 2; c++) {
-      const src = p.getChannelData(c);
-      for (let i = 0; i < src.length; i++) ch[c][at + i] += src[i];
-    }
-    at += p.length - step;
-  }
-  return { numberOfChannels: 2, sampleRate: sr, length, getChannelData: (c) => ch[c] };
-}
-
 // ---- Controls ----------------------------------------------------------------------
 
 for (const [id, label] of SAMPLES) $("sample").add(new Option(label, id));
@@ -767,37 +641,14 @@ $("geo").addEventListener("click", () => locate(true));
 
 // On phones the place finder sits below the player; this jumps down to it.
 for (const b of document.querySelectorAll(".change-place")) b.addEventListener("click", () => {
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  $("finder").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  $("finder").scrollIntoView({ behavior: reduceMotion() ? "auto" : "smooth", block: "start" });
   $("q").focus({ preventScroll: true });
 });
 
 // The site header is sticky and wraps to two rows on phones; scrolling leaves room for it.
 const siteHeader = document.querySelector(".site-header");
-// Phones: the links sit behind a Menu button (same as mferet.com's site.js). Without the script the nav is a swipe strip.
-{
-  const nav = siteHeader?.querySelector(".site-nav");
-  if (nav) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "menu-btn";
-    btn.setAttribute("aria-expanded", "false");
-    nav.id ||= "site-nav";
-    btn.setAttribute("aria-controls", nav.id);
-    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span>';
-    nav.before(btn);
-    siteHeader.classList.add("has-menu");
-    const set = (open) => {
-      nav.classList.toggle("open", open);
-      btn.setAttribute("aria-expanded", String(open));
-    };
-    btn.addEventListener("click", () => set(!nav.classList.contains("open")));
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && nav.classList.contains("open")) { set(false); btn.focus(); }
-    });
-    document.addEventListener("click", (e) => { if (!siteHeader.contains(e.target)) set(false); });
-  }
-}
+setUpLights();
+setUpMenu(siteHeader);
 const headRoom = () => document.documentElement.style.setProperty("--head", `${siteHeader?.offsetHeight ?? 60}px`);
 headRoom();
 addEventListener("resize", headRoom);
@@ -812,8 +663,7 @@ function showPlayer() {
   const top = card.getBoundingClientRect().top;
   const head = siteHeader?.offsetHeight ?? 0;
   if (top >= head && stage.getBoundingClientRect().bottom <= innerHeight) return;
-  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  scrollBy({ top: top - head - 8, behavior: reduce ? "auto" : "smooth" });
+  scrollBy({ top: top - head - 8, behavior: reduceMotion() ? "auto" : "smooth" });
 }
 
 /** A search result was chosen: clear the box and the list, then load it. */
