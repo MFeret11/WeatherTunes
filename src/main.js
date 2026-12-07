@@ -530,13 +530,20 @@ function showWait(on) {
 playBtn.addEventListener("click", () => (playing ? stop() : play()));
 
 // ---- 32-bit mode: lighter instruments (see RETRO32 in mapping.js), so songs render faster.
-// On by default for touch screens, remembered once chosen. Switching mid-song is heard
-// a moment later, once the rest of the song has rendered the new way.
+// On by default for touch screens and low-end computers, remembered once chosen.
+// Switching mid-song is heard a moment later, once the rest of the song has
+// rendered the new way.
 const retroBtn = $("retro");
+// A low-end computer: 4 CPU threads or fewer, or 4 GB of memory or less (only Chrome
+// reports memory). A Raspberry Pi 4 needs about 1.5 minutes before full sound starts.
+const LOW_END_THREADS = 4;
+const LOW_END_MEMORY_GB = 4;
+const LOW_END = (navigator.hardwareConcurrency || Infinity) <= LOW_END_THREADS
+  || (navigator.deviceMemory ?? Infinity) <= LOW_END_MEMORY_GB;
 // A dashboard card can choose the starting sound (&sound=full|32bit, kitchen mode only).
 const askedSound = KITCHEN ? new URLSearchParams(location.search).get("sound") : null;
 let retro = askedSound === "32bit" ? true : askedSound === "full" ? false
-  : store.get("wt:retro") ?? matchMedia("(pointer: coarse)").matches;
+  : store.get("wt:retro") ?? (matchMedia("(pointer: coarse)").matches || LOW_END);
 retroBtn.setAttribute("aria-pressed", String(retro));
 retroBtn.addEventListener("click", () => {
   retro = !retro;

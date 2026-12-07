@@ -38,7 +38,7 @@ All are optional, and all but `data` are in the card's visual editor.
 | `units` | `auto` (the default) follows Home Assistant's temperature unit; `metric` or `us` to choose. |
 | `theme` | `auto` (the default) follows the dashboard's light or dark mode; `light` or `dark` to fix it. |
 | `colors` | `home_assistant` (the default) uses your theme's main colour for the Play button; `weathertunes` keeps the card's own purple. |
-| `sound` | `auto` (the default) uses 32-bit sound on touch screens; `full` or `32bit` to choose. 32-bit uses simpler instruments, so the song is ready sooner. |
+| `sound` | `auto` (the default) uses 32-bit sound on touch screens and low-end computers (4 CPU threads or fewer, or 4 GB of memory or less); `full` or `32bit` to choose. 32-bit uses simpler instruments, so the song is ready sooner. |
 | `hide_numbers` | `true` shows the compact chart without temperatures or rain chances, for a dashboard that already shows a forecast. |
 | `data` | Advanced, YAML only, usually left out: a folder on your Home Assistant server holding today's song made ahead of time by `tools/kitchen_render.py`, such as `/local/weathertunes/cache/`. |
 
