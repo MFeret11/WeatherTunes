@@ -176,6 +176,8 @@ main.wrap > .card { margin: 10px 0; }
   .site-nav a:first-child { display: none; }
   .lights { flex: none; margin-left: 0; }
   .lights-label { display: none; }
+  /* The label is hidden here for room; a bulb says what the slider is. */
+  .lights::before { content: ""; flex: none; width: 15px; height: 15px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 21h6v-1.5H9V21zm3-19a7 7 0 0 0-4 12.74V17.5h8v-2.76A7 7 0 0 0 12 2z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 21h6v-1.5H9V21zm3-19a7 7 0 0 0-4 12.74V17.5h8v-2.76A7 7 0 0 0 12 2z'/%3E%3C/svg%3E") center / contain no-repeat; }
   .lights input { width: 76px; }
 }
 /* With the script running, phones get a Menu button instead of the strip (same as mferet.com):
@@ -190,6 +192,7 @@ main.wrap > .card { margin: 10px 0; }
 .menu-btn:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 2px; }
 @media (min-width: 560px) and (max-width: 900px) {
   .has-menu .lights-label { display: inline; }
+  .has-menu .lights::before { display: none; }
 }
 @media (max-width: 900px) {
   .has-menu .menu-btn { display: inline-flex; margin-left: auto; }
