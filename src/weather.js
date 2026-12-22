@@ -209,8 +209,11 @@ const inflight = new WeakMap(); // storage → Map(cache key → the request und
 /**
  * Today's forecast (in the place's own time zone) as a normalized Forecast.
  * place = { name, lat, lon }. Cached for an hour per session.
+ *   extrasMs    how long to wait for the optional services (see fetchExtras)
+ *   addNormals  false: use a cached forecast exactly as it is, even if normals have
+ *               arrived since, because a song has already been recorded from it
  */
-export async function fetchForecast(place, { fetchFn = fetch, storage = session(), now = Date.now() } = {}) {
+export async function fetchForecast(place, { fetchFn = fetch, storage = session(), now = Date.now(), extrasMs = EXTRAS_MS, addNormals = true } = {}) {
   const lat = roundCoord(place.lat);
   const lon = roundCoord(place.lon);
   const key = `wt:forecast:${lat.toFixed(1)},${lon.toFixed(1)}`;
@@ -229,7 +232,7 @@ export async function fetchForecast(place, { fetchFn = fetch, storage = session(
     if (!flight) {
       flight = (async () => {
         const forecast = getJson(forecastUrl(lat, lon), fetchFn);
-        const extras = fetchExtras(lat, lon, place.cc, { fetchFn, now, after: forecast });
+        const extras = fetchExtras(lat, lon, place.cc, { fetchFn, now, ms: extrasMs, after: forecast });
         const { minTemps, ...day } = todayOnly(await forecast);
         if (!day.hourly || !day.hourly.temperature_2m) throw new Error("forecast had no hourly data");
         day.extras = { ...(await extras), minTemps: minTemps ?? null };
@@ -241,7 +244,7 @@ export async function fetchForecast(place, { fetchFn = fetch, storage = session(
       flight.then(landed, landed);
     }
     raw = { ...(await flight) };
-  } else if (!raw.extras.normals) {
+  } else if (addNormals && !raw.extras.normals) {
     // Kept from before the normals arrived (they're slow the first time): add them if they're in now.
     const normals = await within(normalsFor(lat, lon, { date: raw.daily?.time?.[0], fetchFn, now }), EXTRAS_MS).catch(() => null);
     if (normals) {

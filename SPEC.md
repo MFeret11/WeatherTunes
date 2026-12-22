@@ -441,7 +441,9 @@ M1 is the riskiest part (does it sound good?), so it comes before any UI work.
 | User denies location | City search is always visible and the page works without location |
 | Mobile audio quirks | Start audio on tap, show the iOS ringer note, cap polyphony to keep CPU low |
 | Location privacy | Round coordinates to 0.1°, keep everything in the browser, use no third-party analytics |
-| An extra service (air, Kp, holidays) is slow or down | Each has a 2.5-second limit and is optional; the song is built without it |
+| An extra service (air, Kp, holidays) is slow or down | Each has a 2.5-second limit (a minute for the kitchen display's morning render) and is optional; the song is built without it |
+| Some of the 30 years of past weather don't arrive | None of it is used or kept, so nothing is called rare on partial data; the next visit asks again |
+| Past weather arrives after a song was recorded | The recording's own forecast is used as it was, so the notes always match the audio |
 
 ## 13. Open questions (defaults chosen; change if you disagree)
 

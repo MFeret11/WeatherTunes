@@ -88,6 +88,33 @@ test("normals: one small request a year, rounded, then kept in the browser", asy
   equal(calls.length, 32, "second time from the browser's copy");
 });
 
+test("normals: an incomplete download isn't used or kept, and is asked for again next time", async () => {
+  const answer = (url) => {
+    const q = new URL(url).searchParams, time = [];
+    for (let t = Date.parse(q.get("start_date")); t <= Date.parse(q.get("end_date")); t += 86400000) time.push(new Date(t).toISOString().slice(0, 10));
+    const daily = { time };
+    for (const field of Object.values(DAILY)) daily[field] = time.map(() => 5);
+    return { ok: true, json: async () => ({ daily }) };
+  };
+  const refused = { ok: false, status: 429 };
+  const now = Date.UTC(2026, 11, 4);
+  for (const [what, fails] of [
+    ["some years", (u) => u.includes("archive-api") && u.includes("start_date=199")],
+    ["the forecast model's years", (u) => u.includes("historical-forecast-api")],
+  ]) {
+    const mem = new Map();
+    const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+    const ask = (fetchFn) => normalsFor(33.4, -112.1, { date: "2026-12-04", fetchFn, storage, now }).catch(() => null);
+    equal(await ask(async (u) => (fails(u) ? refused : answer(u))), null, `${what} missing: left out`);
+    equal(mem.size, 0, `${what} missing: nothing kept`);
+    equal((await ask(async (u) => answer(u)))?.years, 30, `${what} missing: complete the next time`);
+    // A copy from before incomplete ones were turned away.
+    const [key, kept] = [...mem][0];
+    mem.set(key, JSON.stringify({ ...JSON.parse(kept), complete: undefined, normals: { ...JSON.parse(kept).normals, years: 8 } }));
+    equal((await ask(async (u) => answer(u)))?.years, 30, "an old incomplete copy is replaced");
+  }
+});
+
 // ---- rare.js -----------------------------------------------------------------
 
 test("the same rain is rare and welcome in a dry place, ordinary in a wet one", () => {

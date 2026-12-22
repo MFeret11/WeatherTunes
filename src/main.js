@@ -97,8 +97,9 @@ function status(text, isError = false) {
 /**
  * kind: featured | search | link | geo | sample | home.  place: { name, lat, lon }.  sample: fixture id.
  * storage: where fetchForecast looks for a cached forecast (the kitchen display's morning one).
+ * recorded: a song has already been recorded from that forecast, so it's used exactly as it was.
  */
-async function choose({ kind, place, sample, reveal = false, storage }) {
+async function choose({ kind, place, sample, reveal = false, storage, recorded = false }) {
   const token = ++loadToken;
   const wasPlaying = playing;
   $("results").hidden = true;
@@ -111,7 +112,7 @@ async function choose({ kind, place, sample, reveal = false, storage }) {
       f = normalizeForecast(await (await fetch(`samples/${sample}.json`)).json());
     } else {
       status(`Getting today's forecast for ${place.name}…`);
-      f = await fetchForecast(place, { storage });
+      f = await fetchForecast(place, { storage, addNormals: !recorded });
       status("");
     }
   } catch (e) {
@@ -924,7 +925,7 @@ async function startKitchen() {
     if (recording) storage = savedForecast(song.raw);
     else toKeep = { key, storage: (storage = watchedStorage()), saving: false };
   }
-  await choose({ kind: "home", place: day.place, storage });
+  await choose({ kind: "home", place: day.place, storage, recorded: !!recording });
   // Straight after choose(), before the player starts an early render of its own.
   if (recording && score && !player.adopt(score, recording)) console.warn("The saved song doesn't match today's; making it here instead.");
   if (q.has("autoplay") && score) {

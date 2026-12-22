@@ -30,7 +30,10 @@ if (!Number.isFinite(place.lat) || !Number.isFinite(place.lon)) throw new Error(
 // page can rebuild exactly the same forecast (and so the same song) from it.
 let cached = null;
 const storage = { getItem: () => null, setItem: (k, v) => { cached = JSON.parse(v).raw; } };
-const forecast = await fetchForecast(place, { storage });
+// Each morning starts with an empty browser, so the 30 years behind the rare-weather
+// touches (src/climate.js) are downloaded afresh: allow a minute, as nobody is waiting.
+const EXTRAS_MS = 60000;
+const forecast = await fetchForecast(place, { storage, extrasMs: EXTRAS_MS });
 if (!cached) throw new Error("the forecast wasn't cached");
 const score = compose(forecast);
 

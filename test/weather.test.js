@@ -6,6 +6,14 @@ const sample = await (await fetch("../samples/kyoto-spring.json")).json();
 /** The requests for this time of year's normals (src/climate.js). */
 const isNormals = (u) => u.includes("archive-api") || u.includes("historical-forecast-api");
 
+/** One year's answer to such a request, every value 5. */
+function yearOf(u) {
+  const q = new URL(u).searchParams, daily = { time: [] };
+  for (let t = Date.parse(q.get("start_date")); t <= Date.parse(q.get("end_date")); t += 86400000) daily.time.push(new Date(t).toISOString().slice(0, 10));
+  for (const field of q.get("daily").split(",")) daily[field] = daily.time.map(() => 5);
+  return { daily };
+}
+
 /** A fake fetch that records calls and answers from a function. */
 function fakeFetch(answer) {
   const calls = [];
@@ -247,4 +255,24 @@ test("the opening place: a shared link, else the last search, else the featured 
   equal(openingPlace(q(""), saved).place.name, "Oslo, Norway");
   equal(openingPlace(q(""), { kind: "geo" }).kind, "featured");
   equal(openingPlace(q(""), null).kind, "featured");
+});
+
+test("a recorded song's forecast is used as it was, without normals that arrived since", async () => {
+  const place = { name: "Kyoto, Japan", lat: 35, lon: 135.8 };
+  const raw = { ...todayOnly(sample), extras: { aqi: null, kp: null, holidays: null, minTemps: null, normals: null } };
+  const kept = { getItem: () => JSON.stringify({ savedAt: Date.now(), raw }), setItem() {} };
+  const f = fakeFetch((u) => ({ body: isNormals(u) ? yearOf(u) : {} }));
+  equal((await fetchForecast(place, { fetchFn: f, storage: kept, addNormals: false })).extras.normals, null);
+  equal(f.calls.length, 0, "nothing asked for");
+  assert((await fetchForecast(place, { fetchFn: f, storage: kept })).extras.normals?.q, "otherwise they're added");
+});
+
+test("the morning render can wait longer for the optional services", async () => {
+  const slow = async (u) => {
+    if (isNormals(u)) await new Promise((r) => setTimeout(r, 20));
+    return { ok: true, status: 200, json: async () => (isNormals(u) ? yearOf(u) : sample) };
+  };
+  const place = { name: "Elsewhere", lat: 12.3, lon: 45.6 };
+  equal((await fetchForecast(place, { fetchFn: slow, storage: null, extrasMs: 5 })).extras.normals, null, "too slow: left out");
+  assert((await fetchForecast({ ...place, lat: 13.3 }, { fetchFn: slow, storage: null, extrasMs: 5000 })).extras.normals?.q, "waited for");
 });

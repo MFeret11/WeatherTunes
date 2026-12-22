@@ -11,7 +11,9 @@
 //     today's value is moved by the difference before it's ranked (onArchiveScale).
 //
 // Only the weeks around today are asked for, one small request a year, so a place costs
-// a fraction of one long request. They're kept in this browser for half a year.
+// a fraction of one long request. They're kept in this browser for half a year, but only
+// once every request has been answered: with years missing, or the model correction, today
+// would be ranked wrongly (or not at all) for all that time.
 
 import { getJson } from "./weather.js";
 import { clamp } from "./util.js";
@@ -172,7 +174,7 @@ const inflight = new Map(); // cache key → the request under way
 
 /**
  * The normals for a place's time of year (see buildNormals), kept in this browser for
- * KEEP_DAYS. `date` is the place's own date if known; otherwise it's guessed from the
+ * KEEP_DAYS. Fails if any of the requests did, and the next call tries again. `date` is the place's own date if known; otherwise it's guessed from the
  * longitude (close enough: the normals cover half a month).
  */
 export async function normalsFor(lat, lon, { date = null, fetchFn = fetch, storage = local(), now = Date.now() } = {}) {
@@ -181,7 +183,7 @@ export async function normalsFor(lat, lon, { date = null, fetchFn = fetch, stora
   const key = `wt:normals:${lat.toFixed(1)},${lon.toFixed(1)}:${period.index}`;
   try {
     const hit = storage && JSON.parse(storage.getItem(key));
-    if (hit && now - hit.savedAt < KEEP_DAYS * DAY && hit.normals?.q) return hit.normals;
+    if (hit && now - hit.savedAt < KEEP_DAYS * DAY && hit.complete && hit.normals?.q) return hit.normals;
   } catch { /* fetch instead */ }
   if (inflight.has(key)) return inflight.get(key);
   const job = (async () => {
@@ -198,11 +200,13 @@ export async function normalsFor(lat, lon, { date = null, fetchFn = fetch, stora
     });
     const fetchRows = (api, y) => async () => rowsOf((await get(windowUrl(api, lat, lon, y, period.middle))).daily, y);
     const got = await inTurn([...years.map((y) => fetchRows(ARCHIVE_API, y)), ...fitYears.map((y) => fetchRows(MODEL_API, y))], PARALLEL);
-    const archive = got.slice(0, years.length).filter(Boolean).flat();
-    const model = got.slice(years.length).filter(Boolean).flat();
+    const missing = got.filter((rows) => !rows).length;
+    if (missing) throw new Error(`${missing} of ${got.length} requests for past weather failed`);
+    const archive = got.slice(0, years.length).flat();
+    const model = got.slice(years.length).flat();
     if (!archive.length) throw new Error("no past weather for this place");
     const normals = buildNormals(archive, model, { year, period });
-    try { storage && storage.setItem(key, JSON.stringify({ savedAt: now, normals })); } catch { /* full */ }
+    try { storage && storage.setItem(key, JSON.stringify({ savedAt: now, complete: true, normals })); } catch { /* full */ }
     return normals;
   })();
   inflight.set(key, job);
