@@ -140,7 +140,7 @@ Score = {
 All numbers live in `mapping.js` so they can be tuned by ear without touching the logic. The rule of thumb is **weather picks the musical choices, music theory keeps them in tune.**
 
 ### 6.1 Form
-- 24 hourly values give **24 half-bar slots (12 bars of 4/4)**, from midnight to 11 pm local time. That's about 18–29 s at 100–156 BPM. Every hour keeps its own slot, so a storm that passes in an hour still gets its moment.
+- 24 hourly values give **24 half-bar slots (12 bars of 4/4)**, from midnight to 11 pm local time. That's about 21–30 s at 96–140 BPM. Every hour keeps its own slot, so a storm that passes in an hour still gets its moment.
 - Three 8-bar sections: Night (0–7), Day (8–15), Evening (16–23). These line up with the 4-chord loop at 2 bars per chord, which a 6-bar section would not.
 - The piece plays once, fading in at the start and out over the last hour, then stops. Pressing Play again starts it over.
 
@@ -150,7 +150,7 @@ All numbers live in `mapping.js` so they can be tuned by ear without touching th
 |---|---|---|
 | **Mode (scale)** | "Brightness" = 1 − cloud − rain chance − rainfall − storm | Modes ranked bright to dark: **Lydian → Ionian (major) → Mixolydian → Dorian → Aeolian (minor) → Phrygian**. Lydian also needs a warm day (mean ≥ 15 °C), so a clear polar day is plain major. Sunny is Lydian or Ionian, partly cloudy Mixolydian, grey Dorian, rainy Aeolian, downpours and storms Phrygian. The cut-offs (0.88, 0.76, 0.66, 0.56, 0.2) were set from 89 ordinary days, so everyday weather spreads across the modes instead of bunching in the bright ones. A **storm day** is any thunder code, any hour with ≥ 8 mm of rain, or ≥ 75 km/h gusts with rain. Thunder codes alone aren't enough because the forecast model rarely issues them. Snow days keep the mode's chords but play a **pentatonic** melody (soft, bell-like). |
 | **Key (root)** | Mean sea-level pressure (hPa) | `root = round(meanPressure) mod 12`. Pressure ranges from about 980 to 1040 hPa, so every key turns up. |
-| **Tempo** | Mean wind speed | `bpm = clamp(100 + 2.6 × wind_kmh, 100, 156)`: ordinary days (4–19 km/h) spread from about 110 to 150 |
+| **Tempo** | Mean wind speed | `bpm = clamp(90 + 8 × √wind_kmh, 96, 140)`: ordinary days (4–19 km/h) spread from about 106 to 125. Harsh heat or cold slows it further, to 80 at the least (`MOOD`) |
 | **Register** | Daily mean temperature | Cold days sit lower and hot days higher, shifting by up to ±3 scale steps |
 | **Chord progression** | Pressure trend over the day (rising, steady, falling) | Each mode has two proven 4-chord loops per trend, and the day's seed picks one. Rising (clearing) loops climb or resolve, like I–V–vi–IV or i–ii–♭III–IV. Falling (worsening) loops descend, like IV–♭III–ii–i or i–♭VII–♭VI–v. Diminished chords are left out. The chord changes every 2 bars, the loop runs 3 times, and the last 2 bars always return to the tonic chord. |
 | **Reverb amount** | Mean humidity | 10 % at 30 % RH up to 60 % at 100 % RH, so muggy days sound wetter |
